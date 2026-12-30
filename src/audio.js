@@ -1,0 +1,12 @@
+// All sound is made on the spot: wind, sea, steps and small chimes.
+export class Sound {
+  start() {
+    if (this.c) return this.c.resume(); const c = this.c = new (window.AudioContext || webkitAudioContext)(), n = c.sampleRate * 3, b = this.nb = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); let p = 0; for (let i = 0; i < n; i++) { p = p * .97 + (Math.random() * 2 - 1) * .03; d[i] = p * 7 * Math.min(1, i / 4000, (n - i) / 4000); }
+    this.m = c.createGain(); this.m.gain.value = this.on ? .5 : 0; this.m.connect(c.destination); const lay = (t, f, q) => { const s = c.createBufferSource(), l = c.createBiquadFilter(), g = c.createGain(); s.buffer = b; s.loop = true; l.type = t; l.frequency.value = f; l.Q.value = q; g.gain.value = 0; s.connect(l).connect(g).connect(this.m); s.start(0, Math.random() * 2); return { l, g }; }; this.w = lay('bandpass', 400, .6); this.s = lay('lowpass', 520, .3); this.b = lay('bandpass', 4200, 9);
+  }
+  set(on) { this.on = on; if (this.m) this.m.gain.setTargetAtTime(on ? .5 : 0, this.c.currentTime, .1); }
+  tone(f, t = 0, d = .5, v = .16, ty = 'triangle') { if (!this.c) return; const o = this.c.createOscillator(), g = this.c.createGain(), T = this.c.currentTime + t; o.type = ty; o.frequency.value = f; g.gain.setValueAtTime(0, T); g.gain.linearRampToValueAtTime(v, T + .015); g.gain.exponentialRampToValueAtTime(.0004, T + d); o.connect(g).connect(this.m); o.start(T); o.stop(T + d); }
+  chime(k = 'place') { const N = { place: [392, 494, 587, 784], town: [440, 659], hoop: [880], find: [659, 784, 988, 1319], done: [523, 659, 784, 1047, 1319] }[k]; N.forEach((f, i) => this.tone(f, i * .11, .7)); }
+  step(run) { if (!this.c) return; const s = this.c.createBufferSource(), l = this.c.createBiquadFilter(), g = this.c.createGain(); s.buffer = this.nb; l.type = 'lowpass'; l.frequency.value = 700 + Math.random() * 500; g.gain.setValueAtTime(run ? .5 : .28, this.c.currentTime); g.gain.exponentialRampToValueAtTime(.001, this.c.currentTime + .1); s.connect(l).connect(g).connect(this.m); s.start(0, Math.random() * 2, .12); }
+  update(speed, alt, coast, quiet) { if (!this.c) return; const t = this.c.currentTime, q = quiet ? .15 : 1; this.w.g.gain.setTargetAtTime(Math.min(1.1, .04 + speed / 130) * q, t, .2); this.w.l.frequency.setTargetAtTime(260 + speed * 6, t, .2); this.s.g.gain.setTargetAtTime(coast * (.35 + .25 * Math.sin(t * .7)) * q, t, .4); this.b.g.gain.setTargetAtTime(alt < 60 ? .05 * Math.max(0, Math.sin(t * 5) * Math.sin(t * .9)) * q : 0, t, .05); }
+}
