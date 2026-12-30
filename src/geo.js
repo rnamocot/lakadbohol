@@ -1,6 +1,7 @@
 // Small mesh builder and the solid things you can bump into or stand on.
 import * as THREE from 'three';
-import { dress, U } from './world.js';
+import { dress, U, RICH, BUMP } from './world.js';
+const Mat = o => RICH ? new THREE.MeshStandardMaterial({ roughness: .92, metalness: 0, ...o }) : new THREE.MeshLambertMaterial(o);
 
 const cc = {}, tmp = new THREE.Color();
 export const col = c => Array.isArray(c) ? c : cc[c] ||= (tmp.set(c), [tmp.r, tmp.g, tmp.b].map(v => Math.round(Math.sqrt(v) * 255))); // stored as sqrt, squared in the shader
@@ -8,6 +9,7 @@ export class Geo {
   constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.i = []; this.v = 0; this.at(0, 0, 0, 0); }
   at(x, y, z, a = 0) { this.ox = x; this.oy = y; this.oz = z; this.ca = Math.cos(a); this.sa = Math.sin(a); this.ang = a; return this; }
   vert(x, y, z, nx, ny, nz, c, k, u, v) {
+    if (this.gloss && !k) { const a = Math.min(...c), b = Math.max(...c); k = b - a < 16 && a > 180 && b < 250 ? 20 : b < 75 ? 22 : 21; } // chrome, rubber, paint
     const { ca, sa } = this; this.p.push(this.ox + x * ca - z * sa, this.oy + y, this.oz + x * sa + z * ca); this.n.push((nx * ca - nz * sa) * 127, ny * 127, (nx * sa + nz * ca) * 127, 0); this.c.push(c[0], c[1], c[2], k); this.u.push(u, v); return this.v++;
   }
   quad(a, b, c, d, color, k = 0, us = 1, vs = 1) { // corners counter-clockwise seen from outside
@@ -51,25 +53,27 @@ export class Geo {
 }
 // kinds: 0 plain, 1 house wall, 2 shop/office wall, 3 school wall, 4 warehouse wall, 5 coral stone, 6 nipa thatch, 7 capiz/church window wall, 12 corrugated roof, 9 glow
 const V = s => s.replace('#include <common>', '#include <common>\nattribute vec4 tint; varying vec4 vT; varying vec2 vQ; varying vec3 vL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvT=tint; vT.a*=255.; vQ=uv; vL=position;');
-const F = s => s.replace('#include <common>', '#include <common>\nvarying vec4 vT; varying vec2 vQ; varying vec3 vL; uniform sampler2D uNoise; uniform float uNight; float bx(float v,float a,float b,float w){ return smoothstep(a-w,a+w,v)-smoothstep(b-w,b+w,v); }')
+const F = s => s.replace('#include <common>', '#include <common>\nvarying vec4 vT; varying vec2 vQ; varying vec3 vL; uniform sampler2D uNoise; uniform float uNight; float gW=0., gB=0.;\nfloat bx(float v,float a,float b,float w){ return smoothstep(a-w,a+w,v)-smoothstep(b-w,b+w,v); }')
   .replace('#include <color_fragment>', `
  vec3 c=vT.rgb*vT.rgb; float k=floor(vT.a+.5); vec3 glow=vec3(0.); float dist=length(vFogW-cameraPosition); vec2 fw=fwidth(vQ)*.75+.001; vec3 gn=abs(normalize(cross(dFdx(vFogW),dFdy(vFogW)))); vec4 nz=texture2D(uNoise,gn.y>.7?vFogW.xz/9.:vec2(vFogW.x+vFogW.z,vFogW.y*1.7)/9.); float cl=1.-smoothstep(60.,500.,dist);
  c*=mix(1.,.84+.32*nz.g,cl);
  if(k>.5&&k<4.5){ vec2 f=fract(vQ), id=floor(vQ); float h=fract(sin(dot(id+floor(vT.rg*255.+.5),vec2(12.98,78.23)))*43758.5); float fade=1.-smoothstep(.25,.7,max(fw.x,fw.y)); float win,fr;
-  if(k<1.5){ float door=step(.8,h)*step(vQ.y,1.); win=mix(bx(f.x,.27,.73,fw.x)*bx(f.y,.36,.74,fw.y),bx(f.x,.33,.68,fw.x)*bx(f.y,-.1,.7,fw.y),door); fr=mix(bx(f.x,.23,.77,fw.x)*bx(f.y,.32,.78,fw.y),win,door); vec3 gl=mix(vec3(.05,.065,.075),vec3(.16,.09,.045),door); gl=mix(gl,vec3(.45,.42,.36),(1.-door)*(1.-smoothstep(.015,.03+fw.x,abs(f.x-.5)))*cl); c=mix(c,mix(vec3(.62,.58,.5),vec3(.2,.12,.07),step(.5,h)),fr*fade); c=mix(c,gl,win*fade); glow=vec3(1.,.62,.25)*win*(1.-door)*step(.45,h); }
+  if(k<1.5){ float door=step(.8,h)*step(vQ.y,1.); win=mix(bx(f.x,.27,.73,fw.x)*bx(f.y,.36,.74,fw.y),bx(f.x,.33,.68,fw.x)*bx(f.y,-.1,.7,fw.y),door); fr=mix(bx(f.x,.23,.77,fw.x)*bx(f.y,.32,.78,fw.y),win,door); vec3 gl=mix(vec3(.05,.065,.075),vec3(.16,.09,.045),door); gl=mix(gl,vec3(.45,.42,.36),(1.-door)*(1.-smoothstep(.015,.03+fw.x,abs(f.x-.5)))*cl); c=mix(c,mix(vec3(.62,.58,.5),vec3(.2,.12,.07),step(.5,h)),fr*fade); c=mix(c,gl,win*fade); glow=vec3(1.,.62,.25)*win*(1.-door)*step(.45,h);
+   ${RICH ? `float hb=fract(sin(dot(vT.rgb,vec3(91.7,37.3,63.1)))*4371.3+floor(vL.y*0.)); float nr=1.-smoothstep(25.,80.,dist), lo2=1.-smoothstep(.31,.31+fw.y,vQ.y); if(door<.5){ float ja=smoothstep(.25,.5,abs(fract(vQ.y*26.)-.5)); c=mix(c,mix(c,vec3(.32,.38,.38),ja*.7),win*step(.5,fract(h*7.))*nr); float gr=max(1.-smoothstep(.006,.012+fw.x,abs(fract(f.x*9.)-.5)/9.),1.-smoothstep(.006,.012+fw.y,abs(fract(f.y*7.)-.5)/7.)); c=mix(c,vec3(.75,.73,.68),win*gr*step(.45,fract(h*13.))*nr*.85); float sill=bx(f.x,.2,.8,fw.x)*bx(f.y,.295,.33,fw.y); c=mix(c,vec3(.7,.68,.62),sill*fade); c*=1.-.45*bx(f.x,.22,.78,fw.x)*bx(f.y,.76,.80,fw.y)*fade; c*=1.-.35*win*smoothstep(.6,.74,f.y); } else { float pn=bx(fract(f.x*5.7-.4),.12,.88,.04)*bx(fract(f.y*2.6+.1),.1,.9,.03); c*=mix(.72,1.12,pn*nr+.5*(1.-nr)); } c=mix(c,c*mix(vec3(.52,.60,.56),vec3(.74,.55,.46),step(.5,hb)),lo2*(1.-win)*(1.-fr*fade)*step(.35,hb)*.85);` : ''} }
   else if(k<2.5){ float g=step(vQ.y,1.); win=mix(bx(f.x,.16,.84,fw.x)*bx(f.y,.3,.8,fw.y),bx(f.x,.07,.93,fw.x)*bx(f.y,-.1,.74,fw.y),g); c=mix(c,vec3(.75,.74,.70),bx(f.y,.93,1.1,fw.y)*fade*.7); c=mix(c,mix(vec3(.05,.08,.1),vec3(.12,.13,.13),g*step(.5,h)),win*fade); glow=vec3(1.,.8,.5)*win*step(.35,h); }
   else if(k<3.5){ win=bx(f.x,.12,.88,fw.x)*bx(f.y,.38,.8,fw.y); float j=smoothstep(.4,.5,abs(fract(vQ.y*14.)-.5)); c=mix(c,mix(vec3(.10,.13,.14),vec3(.35,.42,.42),j*cl),win*fade); c=mix(c,vec3(.10,.28,.13),bx(f.y,-.1,.14,fw.y)*fade); }
   else { c*=.9+.1*sin(vQ.x*60.)*cl; win=bx(f.x,.3,.7,fw.x)*bx(f.y,-.1,.6,fw.y)*step(.86,h); c=mix(c,c*.4,win*fade); }
-  c*=mix(.72,1.,smoothstep(0.,.12,vQ.y)); }
+  c*=mix(.72,1.,smoothstep(0.,.12,vQ.y)); gW=win*fade*(k<3.5?1.:0.); ${RICH ? 'float ds=texture2D(uNoise,vec2((vFogW.x+vFogW.z)*.9,vFogW.y*.07)).g; c*=1.-.34*smoothstep(.48,.8,ds)*cl*(1.-gW); c=mix(c,c*vec3(.86,.83,.78),nz.r*.8);' : ''} gB=nz.g*.02*cl*(1.-gW)+fr*fade*.03; }
  else if(k>4.5&&k<5.5||k>6.5&&k<7.5){ vec2 b=vec2(vFogW.x+vFogW.z,vFogW.y)/vec2(1.1,.55); b.x+=.5*mod(floor(b.y),2.); vec2 f=min(fract(b),1.-fract(b)); float h=fract(sin(dot(floor(b),vec2(41.3,289.1)))*4375.5); float mo=1.-smoothstep(.02,.09,min(f.x*2.,f.y)); vec4 st=texture2D(uNoise,vec2(vFogW.x+vFogW.z,vFogW.y*.35)/21.); c*=mix(1.,(.86+.26*h)*(1.-.35*mo),cl); c*=.72+.5*st.r; c=mix(c,c*vec3(.42,.46,.40),smoothstep(.55,.78,st.g)*.7);
   if(k>6.){ vec2 q=(fract(vQ)-.5)*vec2(1.,1.); float ar=min(smoothstep(.17,.16,abs(q.x)),max(step(q.y,.12)*step(-.28,q.y),smoothstep(.17,.16,length(q-vec2(0.,.12))))); c=mix(c,vec3(.06,.07,.08),ar); glow=vec3(1.,.7,.3)*ar*.6; } }
  else if(k>5.5&&k<6.5){ c*=.72+.5*texture2D(uNoise,vec2((vFogW.x+vFogW.z)*1.3,vFogW.y*.5)/2.).a*cl+.2; }
- else if(k>11.5){ float w=vQ.x*4.; c*=1.+.16*sin(w*6.283)*(1.-smoothstep(25.,120.,dist)); vec4 ru=texture2D(uNoise,vFogW.xz/31.); c=mix(c,vec3(.21,.095,.05),smoothstep(.56,.8,ru.g)*.6); }
+ else if(k>11.5){ float w=vQ.x*4., af=1.-smoothstep(.12,.42,fwidth(w)); c*=1.+.16*sin(w*6.283)*af; gB=.022*sin(w*6.283)*af; float sh=fract(vQ.y/1.9); c*=1.-.22*(1.-smoothstep(.01,.03+fwidth(vQ.y),sh))*cl; c*=.86+.28*texture2D(uNoise,vec2(floor(vQ.x/.8)*.137,floor(vQ.y/1.9)*.31)).g; vec4 ru=texture2D(uNoise,vFogW.xz/31.); c=mix(c,vec3(.21,.095,.05),smoothstep(.56,.8,ru.g)*.6); }
  else if(k>8.5&&k<9.5){ glow=c*2.; }
- diffuseColor.rgb=c;`)
+ ${RICH ? 'float gl0=dot(c,vec3(.3,.59,.11)); c=mix(vec3(gl0),c,.82);' : ''} diffuseColor.rgb=c;`)
+  .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(roughness,.07,gW); if(vT.a>11.5&&vT.a<12.5) roughnessFactor=.62;').replace('#include <normal_fragment_maps>', RICH ? 'normal=bump(normal,gB);' : '').replace('void main() {', (RICH ? BUMP : '') + 'void main() {')
   .replace('#include <opaque_fragment>', 'outgoingLight+=glow*(k>8.5&&k<9.5?1.:uNight*.75);\n#include <opaque_fragment>');
-export const solid = dress(new THREE.MeshLambertMaterial(), V, F);
-export const solid2 = dress(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), V, F); solid2.customProgramCacheKey = () => 'solid2';
+export const solid = dress(Mat(), V, F);
+export const solid2 = dress(Mat({ side: THREE.DoubleSide }), V, F); solid2.customProgramCacheKey = () => 'solid2';
 export function mesh(geo, x = 0, y = 0, z = 0, two) { const m = new THREE.Mesh(geo.make ? geo.make() : geo, two ? solid2 : solid); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; return m; }
 
 // ---------- colliders, in a grid of 64 m cells

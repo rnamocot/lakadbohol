@@ -1,6 +1,6 @@
 // Sky, sun, stars and drifting clouds, for four times of day.
 import * as THREE from 'three';
-import { U, rng } from './world.js';
+import { U, RICH, rng } from './world.js';
 
 export const TIMES = {
   morning: { label: 'Morning', az: 1.9, el: .5, sun: '#fff0d6', si: 3.0, sky: '#9fc4ec', gnd: '#8a8f63', hi: 2.1, top: '#2c66b4', mid: '#7fb0dd', haze: '#c3d9e6', sh: '#ffe9c4', cl: '#ffffff', cs: '#8fa3b8', ex: .92, night: 0 },
@@ -13,19 +13,21 @@ export class Sky {
     this.scene = scene; this.renderer = renderer;
     this.sun = new THREE.DirectionalLight('#fff', 3); this.sun.castShadow = opt.shadow > 0; const s = this.sun.shadow; s.mapSize.set(opt.shadow || 512, opt.shadow || 512); s.bias = -.0006; s.normalBias = .05; s.camera.near = 1; s.camera.far = 900; this.setSpan(60);
     this.hemi = new THREE.HemisphereLight('#fff', '#888', 1.5); scene.add(this.sun, this.sun.target, this.hemi); scene.fog = new THREE.FogExp2('#fff', 1e-9);
-    this.u = { top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, uHaze: U.uHaze, uSunHaze: U.uSunHaze, uSun: U.uSun, uNight: U.uNight };
+    this.u = { top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, uHaze: U.uHaze, uSunHaze: U.uSunHaze, uSun: U.uSun, uNight: U.uNight, uNoise: U.uNoise, uTime: U.uTime, uFlash: U.uFlash, cv: { value: 0 }, env: { value: 0 }, cl: { value: new THREE.Color() }, cs: { value: new THREE.Color() } };
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: this.u,
       vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.); gl_Position.z=gl_Position.w*.99999; }',
-      fragmentShader: `varying vec3 d; uniform vec3 top,mid,uHaze,uSunHaze,uSun; uniform float uNight;
+      fragmentShader: `varying vec3 d; uniform vec3 top,mid,uHaze,uSunHaze,uSun; uniform float uNight,uTime,env,uFlash,cv; uniform vec3 cl,cs; uniform sampler2D uNoise;
+      float cd(vec2 p){ vec2 w=uTime*vec2(.0011,.0006); vec4 a=texture2D(uNoise,p*.045+w), b=texture2D(uNoise,p*.17+w*1.7), c=texture2D(uNoise,p*.61+w*2.6); return a.r*.62+b.r*.26+b.g*.10+c.g*.13; }
       float h3(vec3 p){ return fract(sin(dot(p,vec3(12.9,78.2,37.7)))*43758.5); }
       void main(){ vec3 r=normalize(d); float y=max(r.y,0.); float s=max(0.,dot(r,uSun)); vec3 c=mix(uHaze,mid,smoothstep(0.,.22,y)); c=mix(c,top,smoothstep(.12,.85,y));
-       c=mix(c,uSunHaze,pow(s,6.)*.75*(1.-smoothstep(0.,.5,y))); c+=uSunHaze*(pow(s,90.)*.28+smoothstep(.99955,.9998,s)*mix(9.,1.2,uNight));
-       vec3 q=floor(r*210.); float st=step(.9965,h3(q))*smoothstep(.55,.0,length(fract(r*210.)-.5)); c+=st*smoothstep(.3,1.,uNight)*smoothstep(.02,.3,y);
-       gl_FragColor=vec4(c,1.);
+       c=mix(c,uSunHaze,pow(s,6.)*.75*(1.-smoothstep(0.,.5,y))); c+=uSunHaze*(pow(s,90.)*.28+smoothstep(.99955,.9998,s)*mix(${RICH ? '26.' : '9.'},1.2,uNight)*(1.-env));
+       vec3 q=floor(r*210.); float st=step(.9965,h3(q))*smoothstep(.55,.0,length(fract(r*210.)-.5)); c+=st*(1.-step(.1,cv))*smoothstep(.3,1.,uNight)*smoothstep(.02,.3,y);
+       ${RICH ? `if(r.y>.004){ vec2 p=r.xz/(r.y+.09)*3.2; float e=cd(p), k=smoothstep(.53-cv*.42,.74-cv*.34,e), t=cd(p+normalize(uSun.xz+.001)*.34); float li=clamp(.62+(e-t)*3.4,0.,1.); vec3 q2=mix(cs,cl,li)*mix(1.,.82,smoothstep(.62,.85,e)); q2+=uSunHaze*pow(s,10.)*.5*(1.-k*.6); float ci=smoothstep(.5,.8,texture2D(uNoise,p*vec2(.05,.16)+uTime*.0004).r)*.22; c=mix(c,cl,ci*smoothstep(.05,.4,y)*(1.-uNight*.8)); c=mix(c,mix(uHaze,q2,smoothstep(.02,.2,y)),k*.94*smoothstep(.004,.07,y)); }` : ''}
+       c+=vec3(.55,.6,.8)*uFlash*(1.-env); gl_FragColor=vec4(c,1.);
        #include <tonemapping_fragment>
        #include <colorspace_fragment>
       }` })); this.dome.frustumCulled = false; this.dome.renderOrder = -10; scene.add(this.dome);
-    this.makeClouds(opt.clouds);
+    this.makeClouds(opt.clouds); if (RICH) { this.clouds.visible = false; this.pm = new THREE.PMREMGenerator(renderer); }
   }
   setSpan(r) { const c = this.sun.shadow.camera; if (this.span === r) return; this.span = r; c.left = c.bottom = -r; c.right = c.top = r; c.updateProjectionMatrix(); }
   makeClouds(n) {
@@ -44,15 +46,17 @@ export class Sky {
       #include <colorspace_fragment>
       }` })); this.clouds.frustumCulled = false; this.clouds.renderOrder = 5; this.scene.add(this.clouds); this.next = 0;
   }
-  set(name) {
-    const t = this.t = TIMES[name] || TIMES.morning, d = U.uSun.value.set(Math.cos(t.el) * Math.sin(t.az), Math.sin(t.el), Math.cos(t.el) * Math.cos(t.az)); d.normalize();
+  set(name, wx = 'sunny') {
+    let t = TIMES[name] || TIMES.morning; const wet = { rainy: 1, stormy: 2 }[wx] || 0; if (wet) { const G = (c, k, m) => { const q = new THREE.Color(c), l = (q.r * .3 + q.g * .59 + q.b * .11) * m; return '#' + q.lerp(new THREE.Color(l * .94, l, l * 1.07), k).getHexString(); }, s = wet > 1; t = { ...t, si: t.si * (s ? .1 : .24), hi: t.hi * (s ? .95 : 1.35), sun: G(t.sun, .8, 1), sky: G(t.sky, .85, 1), gnd: G(t.gnd, .5, .8), top: G(t.top, .9, s ? 1 : 2), mid: G(t.mid, .9, s ? .38 : .75), haze: G(t.haze, .9, s ? .4 : .72), sh: G(t.sh, .95, s ? .3 : .6), cl: G(t.cl, .9, s ? .3 : .62), cs: G(t.cs, .9, s ? .3 : .75) }; } this.u.cv.value = wet ? (wet > 1 ? 1 : .8) : 0; U.uDens.value = (wet > 1 ? 4.6 : wet ? 2.6 : 1) / 26000;
+    if (wet && t.night > .5) t.hi *= 2.2; this.t = t; this.hb = 0; const d = U.uSun.value.set(Math.cos(t.el) * Math.sin(t.az), Math.sin(t.el), Math.cos(t.el) * Math.cos(t.az)); d.normalize();
     this.sun.color.set(t.sun); this.sun.intensity = t.si; this.hemi.color.set(t.sky); this.hemi.groundColor.set(t.gnd); this.hemi.intensity = t.hi; this.u.top.value.set(t.top); this.u.mid.value.set(t.mid); U.uHaze.value.set(t.haze); U.uSunHaze.value.set(t.sh); U.uNight.value = t.night;
-    this.cu.cl.value.set(t.cl); this.cu.cs.value.set(t.cs); this.renderer.toneMappingExposure = t.ex; this.next = 0;
+    this.cu.cl.value.set(t.cl); this.cu.cs.value.set(t.cs); this.renderer.toneMappingExposure = t.ex * (RICH ? { morning: 1.04, noon: .84, sunset: 1.0, night: 2.1 }[name] || 1.04 : 1); this.next = 0; this.u.cl.value.set(t.cl); this.u.cs.value.set(t.cs); if (RICH) { this.sun.intensity = t.si * 1.32; this.hemi.intensity = t.hi * (t.night > .5 ? 1 : .62); if (t.night) { this.hemi.color.lerp(new THREE.Color(t.night > .5 ? '#7f8cab' : '#b9a79c'), .65); if (t.night > .5) this.sun.color.lerp(new THREE.Color('#dfe6f5'), .5); } this.scene.environmentIntensity = t.night > .5 ? .7 : t.night ? .38 : .55; const s = new THREE.Scene(), m = this.dome.clone(); m.position.set(0, 0, 0); m.scale.setScalar(50); s.add(m); this.u.env.value = 1; const e = this.pm.fromScene(s, 0, .1, 200); this.u.env.value = 0; this.env?.dispose(); this.env = e; this.scene.environment = e.texture; }
   }
   update(cam, focus, time) {
+    this.hb ??= 0; if (this.hb !== U.uFlash.value) { this.hemi.intensity += (U.uFlash.value - this.hb) * 5; this.hb = U.uFlash.value; }
     this.dome.position.copy(cam); const s = this.sun, step = this.span * 2 / s.shadow.mapSize.x * 4, f = this.f ||= new THREE.Vector3(); f.set(Math.round(focus.x / step) * step, Math.round(focus.y / step) * step, Math.round(focus.z / step) * step);
     s.target.position.copy(f); s.position.copy(f).addScaledVector(U.uSun.value, 420);
-    if (time > this.next) { // clouds wrap around the viewer; back to front so they blend properly
+    if (!RICH && time > this.next) { // clouds wrap around the viewer; back to front so they blend properly
       this.next = time + .25; const L = [], w = 60000, dr = time * 5;
       for (const c of this.cl) { const x = ((c.x + dr - cam.x) % w + w * 1.5) % w - w / 2 + cam.x, z = ((c.z - cam.z) % w + w * 1.5) % w - w / 2 + cam.z; for (const p of c.p) { const a = x + p[0], b = c.y + p[1], d = z + p[2]; L.push([(a - cam.x) ** 2 + (b - cam.y) ** 2 + (d - cam.z) ** 2, a, b, d, p[3], p[4], p[5]]); } }
       L.sort((a, b) => b[0] - a[0]); L.forEach((l, i) => { this.a.setXYZW(i, l[1], l[2], l[3], l[4]); this.b.setXY(i, l[5], l[6]); }); this.a.needsUpdate = this.b.needsUpdate = true;

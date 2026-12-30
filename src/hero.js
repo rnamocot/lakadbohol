@@ -1,14 +1,24 @@
-// Dodong: the skinned model, how he moves (walk, run, jump, swim, fly) and his woven cape.
+// John and Mary: the skinned models, how they move (walk, run, jump, swim, fly) and their woven cape.
 import * as THREE from 'three';
 import { gz, ground, waterLevel, dress, U } from './world.js';
 import { floorAt, pushOut } from './geo.js';
 
 const Q = () => new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), lerp = (a, b, t) => a + (b - a) * t, damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+// hip bend, knee bend and foot lift in degrees at every tenth of a stride, from heel strike
+const WALK = [[29, 25, 16, 6, -3, -10, -2, 15, 28, 32], [4, 17, 15, 8, 5, 11, 36, 60, 45, 12], [0, -5, 3, 7, 10, 4, -18, -6, 1, 2]], RUN = [[38, 31, 14, -2, -12, -4, 17, 40, 52, 47], [14, 38, 41, 24, 16, 42, 84, 102, 72, 28], [4, 18, 22, 6, -20, -22, -8, 0, 4, 6]];
+const gait = (A, u) => { const x = (u - Math.floor(u)) * 10, i = Math.floor(x), f = x - i, q = n => A[(i + n + 10) % 10], a = q(-1), b = q(0), c = q(1), d = q(2); return b + .5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a))); };
 export class Hero {
-  async load(scene) {
-    const [buf, m] = await Promise.all([gz('hero.bin'), fetch(import.meta.env.BASE_URL + 'data/hero.json').then(r => r.json())]); let o = 0; const take = (T, n) => { const a = new T(buf, o, n); o += a.byteLength; return a; };
-    const g = new THREE.BufferGeometry(), A = (n, a, k, nz) => g.setAttribute(n, new THREE.BufferAttribute(a, k, nz)); A('position', take(Float32Array, m.v * 3), 3); g.setIndex(new THREE.BufferAttribute(take(Uint32Array, m.t * 3), 1)); A('normal', take(Int8Array, m.v * 3), 3, true); A('color', take(Uint8Array, m.v * 3), 3, true); A('skinIndex', take(Uint8Array, m.v * 4), 4); A('skinWeight', take(Uint8Array, m.v * 4), 4, true);
+  /** Fetches a character's body once: 'boy' is John, 'girl' is Mary. */
+  body(who) {
+    const f = who === 'girl' ? 'girl' : 'hero'; return (this.bodies ||= {})[f] ||= (async () => {
+      const [buf, m] = await Promise.all([gz(f + '.bin'), fetch(import.meta.env.BASE_URL + `data/${f}.json`).then(r => r.json())]); let o = 0; const take = (T, n) => { const a = new T(buf, o, n); o += a.byteLength; return a; };
+      const g = new THREE.BufferGeometry(), A = (n, a, k, nz) => g.setAttribute(n, new THREE.BufferAttribute(a, k, nz)); A('position', take(Float32Array, m.v * 3), 3); g.setIndex(new THREE.BufferAttribute(take(Uint32Array, m.t * 3), 1)); A('normal', take(Int8Array, m.v * 3), 3, true); A('color', take(Uint8Array, m.v * 3), 3, true); A('skinIndex', take(Uint8Array, m.v * 4), 4); A('skinWeight', take(Uint8Array, m.v * 4), 4, true); return { g, m };
+    })().catch(e => { delete this.bodies[f]; throw e; });
+  }
+  async wear(who) { const { g } = await this.body(who); this.mesh.geometry = g; this.cm.material.color.set(who === 'girl' ? '#ffb9a2' : '#ffffff'); this.root.scale.setScalar(who === 'girl' ? .955 : 1); }
+  async load(scene, who) {
+    const { g, m } = await this.body(who);
     const bones = [], b = this.b = {}; for (const [n, p, x, y, z] of m.bones) { const q = new THREE.Bone(); q.name = n; q.position.set(x, y, z); bones.push(q); b[n] = q; if (p >= 0) bones[p].add(q); }
     const mat = dress(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72 }), null, s => s.replace('#include <opaque_fragment>', '{ vec3 vd=normalize(vViewPosition); float rim=pow(1.-max(0.,dot(normal,vd)),3.); outgoingLight+=uHaze*rim*.22; }\n#include <opaque_fragment>'));
     const s = this.mesh = new THREE.SkinnedMesh(g, mat); s.add(bones[0]); s.updateMatrixWorld(true); s.bind(new THREE.Skeleton(bones)); s.castShadow = s.receiveShadow = true; s.frustumCulled = false;
@@ -48,7 +58,7 @@ export class Hero {
   tor(n, x, y = 0, z = 0) { this.tq[n].setFromEuler(e1.set(x, y, z)); }
   animate(dt, mag, cy) {
     const v = this.vel, h = Math.hypot(v.x, v.z), sp = v.length(), t = U.uTime.value, br = Math.sin(t * 1.7) * .02; let pitch = 0, roll = 0, k = 11, dy = 0, want = this.yaw;
-    if (this.mode === 'fly' ? h > 2 : h > .25) want = Math.atan2(v.x, v.z); else if (this.mode === 'fly') want = cy + Math.PI; const d = wrap(want - this.yaw), turn = d * (1 - Math.exp(-(this.mode === 'fly' ? 4 : 10) * dt)); this.yaw = wrap(this.yaw + turn); this.tr = damp(this.tr || 0, turn / Math.max(dt, .001), 5, dt);
+    if (this.mode === 'drive') want = this.yaw; else if (this.mode === 'fly' ? h > 2 : h > .25) want = Math.atan2(v.x, v.z); else if (this.mode === 'fly') want = cy + Math.PI; if (this.aimT > 0 && this.mode === 'walk') want = cy + Math.PI; const d = wrap(want - this.yaw), turn = d * (1 - Math.exp(-(this.mode === 'fly' ? 4 : 10) * dt)); this.yaw = wrap(this.yaw + turn); this.tr = damp(this.tr || 0, turn / Math.max(dt, .001), 5, dt);
     this.tor('handL', 0); this.tor('handR', 0);
     if (this.mode === 'fly') {
       const f = Math.min(1, Math.max(0, (h - 3) / 16)), up = Math.atan2(v.y, Math.max(h, .01)); pitch = f > .05 ? lerp(.12, 1.42 - up * .85, f) : .04; roll = Math.max(-.9, Math.min(.9, -this.tr * .55 * f)); k = 6; const w = Math.sin(t * 2.1) * .06, fast = Math.min(1, Math.max(0, (sp - 45) / 40));
@@ -58,17 +68,27 @@ export class Hero {
     } else if (this.mode === 'swim') {
       this.ph += dt * (2 + h * 1.6); const p = this.ph, m = h > .4 ? 1 : 0; pitch = m ? 1.2 : .15; dy = m ? .28 : 0; k = 7; this.tor('neck', -.5 * m); this.tor('head', -.45 * m); this.tor('spine', 0, Math.sin(p) * .12); this.tor('chest', 0, Math.sin(p) * .2);
       if (m) { this.arm('L', -((p % 6.283 + 6.283) % 6.283), .22, .35); this.arm('R', -(((p + 3.14) % 6.283 + 6.283) % 6.283), .22, .35); k = 14; } else { this.arm('L', -.6 + Math.sin(t * 3) * .25, .9, .5); this.arm('R', -.6 - Math.sin(t * 3) * .25, .9, .5); } const a = Math.sin(p * 3) * .28; this.leg('L', a, .2, .05, .8); this.leg('R', -a, .2, .05, .8);
+    } else if (this.mode === 'drive') {
+      const c = this.ride.cur, s = c.st; k = 14; const kam = c.kind === 'motor' && !(this.aimT > 0) ? c.stand ? 2 : c.flat ? 1 : 0 : 0; this.back = damp(this.back || 0, kam === 1 ? -.42 : kam === 2 ? -.1 : 0, 7, dt);
+      if (kam === 1) { pitch = 1.36; dy = .1; k = 8; this.arm('L', -1.62 - s * .3, .2, .5); this.arm('R', -1.62 + s * .3, .2, .5); const w = Math.sin(t * 9) * .05; this.leg('L', .1 + w, .06, .1, .9); this.leg('R', .1 - w, .06, .1, .9); this.tor('spine', -.08); this.tor('chest', -.1); this.tor('neck', -.55, s * .3); this.tor('head', -.5, s * .3); }
+      else if (kam === 2) { const w = Math.sin(t * 2.6) * .1; pitch = .04; dy = .8; roll = -s * .5 + w * .4; k = 8; this.arm('L', -.15, 1.42 + w, .12); this.arm('R', -.15, 1.42 - w, .12); this.leg('L', -.42, .5, .06, -.08); this.leg('R', .06, .42, .06, -.4); this.tor('spine', .06, 0, w * .5); this.tor('chest', .02, s * .3); this.tor('neck', 0, s * .4); this.tor('head', 0, s * .3); }
+      else if (c.kind === 'motor') { pitch = .2; this.arm('L', -.92 - s * .35, .2, .34); this.arm('R', -.92 + s * .35, .2, .34); this.leg('L', -1.12, 1.32, .2, .1); this.leg('R', -1.12, 1.32, .2, .1); this.tor('spine', .12); this.tor('chest', .08); this.tor('neck', -.16, s * .5); this.tor('head', -.18, s * .5); }
+      else if (c.kind === 'beast') { const w = Math.sin(c.a.ph * 2), g = Math.min(1, Math.abs(c.v) / 5); k = 10; pitch = .05 + g * .16; dy = w * (.02 + g * .05); const o = c.wide; this.arm('L', -.78 - g * .2, .08, .62, .25); this.arm('R', -.78 - g * .2, .08, .62, .25); this.leg('L', -.92, 1.02, o, .15); this.leg('R', -.92, 1.02, o, .15); this.tor('spine', .06 + w * .03, 0, Math.sin(c.a.ph) * .05); this.tor('chest', .04); this.tor('neck', -.06, s * .5); this.tor('head', -.04, s * .5); }
+      else if (c.kind === 'bike') { const q = c.spin * .42; pitch = .16; this.arm('L', -.86 - s * .3, .14, .22); this.arm('R', -.86 + s * .3, .14, .22); for (const [e, o] of [['L', Math.PI], ['R', 0]]) { const u = Math.cos(q + o), w = Math.sin(q + o); this.leg(e, -.86 + u * -.36 - w * .12 + .06, 1.0 - u * -.5 + w * .1, .05, .1); } this.tor('spine', .14); this.tor('chest', .08); this.tor('neck', -.16, s * .5); this.tor('head', -.16, s * .5); }
+      else { pitch = -.06; this.arm('L', -1.02 - s * .5, .04, .62); this.arm('R', -1.02 + s * .5, .04, .62); this.leg('L', -1.36, 1.12, .1, .1); this.leg('R', -1.36, 1.12, .02, .1); this.tor('spine', .03 + br); this.tor('chest', .03); this.tor('neck', 0, s * .5); this.tor('head', .02, s * .5); }
     } else if (!this.grounded) { this.arm('L', -.7, .75, .7); this.arm('R', .4, .75, .7); this.leg('L', -.85, 1.1, .05, .4); this.leg('R', .1, .5, .05, .5); this.tor('spine', .08); this.tor('chest', .05); this.tor('neck', 0); this.tor('head', .05); }
     else if (h > .3) {
-      const r = Math.min(1, Math.max(0, (h - 3) / 3.5)); this.ph += dt * h / lerp(1.42, 2.9, r) * 6.283 / 1; const p = this.ph, a = lerp(.46, .95, r), kn = o => Math.max(0, Math.sin(p + o + 1.15 + r * .3)) * lerp(.95, 1.85, r) + lerp(.06, .22, r), s = Math.sin(p); k = 26; pitch = lerp(.02, .2, r); roll = -this.tr * .05 * (1 + r);
-      this.leg('L', -s * a - r * .18, kn(Math.PI), 0, Math.cos(p) * .22 + .05); this.leg('R', s * a - r * .18, kn(0), 0, -Math.cos(p) * .22 + .05); this.arm('L', s * lerp(.5, 1.0, r), lerp(.12, .2, r), lerp(.25, 1.55, r)); this.arm('R', -s * lerp(.5, 1.0, r), lerp(.12, .2, r), lerp(.25, 1.55, r));
-      this.tor('hips', 0, s * -.1, Math.cos(p) * .03); this.tor('spine', .03, s * .08); this.tor('chest', .02, s * .12); this.tor('neck', -.04 - r * .08, -s * .07); this.tor('head', -.02 - r * .08, -s * .05); dy = -Math.abs(Math.cos(p)) * lerp(.02, .05, r) + lerp(.0, .03, r);
+      // joint angles of a real walk and run over one stride, feet kept on the ground
+      const r = Math.min(1, Math.max(0, (h - 2.6) / 3.2)); this.ph += dt * h / lerp(1.5, 2.9, r) * 6.283; const u = this.ph / 6.2832, G = (n, o) => lerp(gait(WALK[n], u + o), gait(RUN[n], u + o), r) * Math.PI / 180, hl = G(0, 0), hr = G(0, .5), kl = G(1, 0), kr = G(1, .5), S = Math.cos(this.ph), S2 = Math.cos(this.ph * 2); k = 38; pitch = lerp(.03, .17, r); roll = -this.tr * .05 * (1 + r);
+      this.leg('L', -hl - pitch * .4, kl, .02, -G(2, 0)); this.leg('R', -hr - pitch * .4, kr, .02, -G(2, .5)); const len = (a, c) => .43 * Math.cos(a) + .43 * Math.cos(a - c); dy = Math.max(len(hl, kl), len(hr, kr)) - .86 + r * .045 * (1 - Math.cos(this.ph * 2 - 1.2)) * .5;
+      const aw = lerp(.42, .85, r); this.arm('L', S * aw + lerp(.02, .12, r), lerp(.1, .17, r), lerp(.3 - S * .16, 1.55 - S * .2, r), lerp(0, .22, r)); this.arm('R', -S * aw + lerp(.02, .12, r), lerp(.1, .17, r), lerp(.3 + S * .16, 1.55 + S * .2, r), lerp(0, .22, r));
+      this.tor('hips', 0, -S * lerp(.09, .13, r), Math.sin(this.ph) * lerp(.045, .03, r)); this.tor('spine', .02 + S2 * .012, S * lerp(.08, .14, r), -Math.sin(this.ph) * .035); this.tor('chest', .02, S * lerp(.09, .17, r), -Math.sin(this.ph) * .02); this.tor('neck', -.03 - r * .07, -S * lerp(.04, .1, r)); this.tor('head', -.02 - r * .07, -S * lerp(.03, .08, r));
     } else { const w = Math.sin(t * .6) * .03; this.arm('L', .02 + br, .11, .2); this.arm('R', .02 - br, .11, .2); this.leg('L', -.02, .05, .035); this.leg('R', -.02, .05, .035); this.tor('hips', 0, 0, w); this.tor('spine', br, 0, -w); this.tor('chest', br * 1.5, 0, 0); this.tor('neck', 0, Math.sin(t * .37) * .18); this.tor('head', .02, Math.sin(t * .37) * .2); }
     if (this.mode !== 'walk' || !this.grounded) this.tor('hips', 0);
     if (this.landT > 0) { this.landT -= dt; const s = Math.sin(Math.max(0, this.landT) / .45 * Math.PI); dy -= .22 * s; this.leg('L', -.95 * s, 1.55 * s, .08, -.6 * s); this.leg('R', -.75 * s, 1.35 * s, .08, -.6 * s); this.arm('L', -.3 * s, .11 + .7 * s, .2 + .4 * s); this.arm('R', -.3 * s, .11 + .7 * s, .2 + .4 * s); this.tor('spine', .3 * s); }
-    const f = 1 - Math.exp(-k * dt); for (const n in this.b) this.b[n].quaternion.slerp(this.tq[n], f);
-    this.pitch = damp(this.pitch, pitch, 5, dt); this.roll = damp(this.roll, roll, 5, dt); this.dy = damp(this.dy || 0, dy, 14, dt); this.root.position.copy(this.pos); this.root.rotation.set(0, this.yaw, 0); this.piv.rotation.set(this.pitch, 0, this.roll); this.piv.position.y = .95 + this.dy; this.root.updateMatrixWorld(true); this.simCape(dt);
-    const g = Math.max(this.pos.y - this.agl, -99), sh = Math.max(0, 1 - this.agl / 14); this.blob.visible = this.fake && sh > .02 && this.mode !== 'swim'; this.blob.position.set(this.pos.x, g + .06, this.pos.z); this.blob.scale.setScalar(.38 + this.agl * .05); this.blob.material.opacity = .3 * sh;
+    this.pdy = 0; if (this.pose) k = this.pose(k, h); const f = 1 - Math.exp(-k * dt); for (const n in this.b) this.b[n].quaternion.slerp(this.tq[n], f);
+    this.pitch = damp(this.pitch, pitch, 5, dt); this.roll = damp(this.roll, roll, 5, dt); this.dy = damp(this.dy || 0, dy + (this.pdy || 0), h > .3 && this.grounded ? 30 : 14, dt); this.root.position.copy(this.pos); this.root.rotation.set(0, this.yaw, 0); if (this.mode === 'drive') this.ride.sit(this.root); this.piv.rotation.set(this.pitch, 0, this.roll); this.piv.position.y = .95 + this.dy; this.piv.position.z = this.mode === 'drive' ? this.back || 0 : 0; this.root.updateMatrixWorld(true); this.simCape(dt);
+    const g = Math.max(this.pos.y - this.agl, -99), sh = Math.max(0, 1 - this.agl / 14); this.blob.visible = this.fake && sh > .02 && this.mode !== 'swim' && this.mode !== 'drive'; this.blob.position.set(this.pos.x, g + .06, this.pos.z); this.blob.scale.setScalar(.38 + this.agl * .05); this.blob.material.opacity = .3 * sh;
   }
   cape() {
     const C = this.C = 11, R = this.R = 13, g = new THREE.PlaneGeometry(1, 1, C - 1, R - 1), cv = document.createElement('canvas'); cv.width = 512; cv.height = 768; const c = cv.getContext('2d'), P = ['#5b2a86', '#f2e3c2', '#d99a26', '#5b2a86', '#2f7f6d']; // banig: diagonal diamonds of dyed strips
