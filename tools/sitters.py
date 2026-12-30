@@ -26,7 +26,7 @@ def pose(who,kind):
         w=sw[:,k:k+1];RR=np.stack([M[i][0] for i in range(len(M))])[si[:,k]];tt=np.stack([M[i][1] for i in range(len(M))])[si[:,k]];r0=np.stack(rest)[si[:,k]];P+=w*(np.einsum('nij,nj->ni',RR,V-r0)+tt);nn+=w*np.einsum('nij,nj->ni',RR,n)
     im=np.asarray(Image.open(f'../public/data/{who}1.webp').convert('RGB'))/255.;h=im.shape[0];px=im[np.clip((uv[:,1]*h).astype(int),0,h-1),np.clip((uv[:,0]*h).astype(int),0,h-1)];lin=lambda s:np.where(s<=.04045,s/12.92,((s+.055)/1.055)**2.4);C=lin(px)*c
     a=N([uv[:,0]*2048,uv[:,1]*2048]);sh=((a[1]>1024)&(a[1]<1800)&(a[0]<1536)&~((a[0]>1536)));P-=N([0,M[0][1][1] if kind!='stand' else 0,0])
-    out.extend([P.astype('<f4').tobytes(),T.astype('<u4').tobytes(),np.round(nn/np.linalg.norm(nn,axis=1,keepdims=True)*127).astype('i1').tobytes(),np.round(np.sqrt(np.clip(C,0,1))*255).astype('u1').tobytes(),sh.astype('u1').tobytes()]);J.append([kind,who[-1],v,t]);print(kind,who,v,t,'shirt',sh.sum())
+    out.extend([P.astype('<f4').tobytes(),T.astype('<u4').tobytes(),np.round(nn/np.maximum(np.linalg.norm(nn,axis=1,keepdims=True),1e-6)*127).astype('i1').tobytes(),np.round(np.sqrt(np.clip(C,0,1))*255).astype('u1').tobytes(),sh.astype('u1').tobytes()]);J.append([kind,who[-1],v,t]);print(kind,who,v,t,'shirt',sh.sum())
 for k in('sit','ride','stand'):
     for w in('folkm','folkw'): pose(w,k)
 z=gzip.compress(b''.join(out),9,mtime=0);open('../public/data/sit.bin','wb').write(z);json.dump(J,open('../public/data/sit.json','w'));print(len(z)//1024,'KB')

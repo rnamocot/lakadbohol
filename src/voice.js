@@ -1,0 +1,23 @@
+// Voices. Lines are read by the voices already on the player's device; shouts and cries are made on the spot from a buzz and three vowel tones.
+const CRY = { // seconds, pitch at start/top/end, vowel from > to, breath, loudness
+  hurt: [.26, 1.15, 1.35, .8, 'u', 'a', .25, .5], pain: [.5, 1.3, 1.65, .75, 'a', 'o', .3, .6], die: [.95, 1.45, 1.6, .5, 'a', 'u', .4, .6], scream: [.85, 1.9, 2.5, 1.9, 'a', 'e', .25, .42], effort: [.17, 1.1, 1.3, 1, 'a', 'a', .5, .34], hey: [.3, 1.1, 1.6, 1.2, 'e', 'i', .2, .5] };
+const VOW = { a: [800, 1250, 2600], o: [500, 880, 2450], u: [340, 760, 2300], e: [560, 1850, 2550], i: [330, 2250, 3000] };
+const FEM = /female|zira|samantha|susan|hazel|heera|catherine|karen|moira|tessa|fiona|victoria|blessica|rosa|jenny|aria|linda|eva|heather|sonia|libby|google (us|uk) english$/i, MAL = /\bmale|david|mark|george|james|ravi|richard|sean|daniel|alex|fred|angelo|guy|ryan|tom\b/i;
+export class Voice {
+  constructor(g) { this.g = g; this.n = 0; this.t0 = 0; this.w0 = -9; this.S = window.speechSynthesis; if (this.S) { const f = () => { this.L = this.S.getVoices(); }; f(); this.S.addEventListener?.('voiceschanged', f); } }
+  get on() { return this.g.set.voice === '1' && this.g.set.snd === '1'; }
+  get me() { return this.g.set.who === 'girl' ? 1 : 0; }
+  pick(w, id) { const L = (this.L || []).filter(v => v.localService !== false); for (const r of [/^(fil|tl|ceb)/i, /^en[-_]ph/i, /^en/i]) { const P = L.filter(v => r.test(v.lang)); if (!P.length) continue; const S = P.filter(v => (w ? FEM : MAL).test(v.name) && !(w ? /\bmale/i : /female/i).test(v.name)); return (S.length ? S : P)[id % (S.length || P.length)]; } return null; }
+  /** Reads a line aloud. */
+  speak(text, w = 0, id = 0, loud = 0) { if (!this.S || !this.on) return; this.S.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/₱/g, '').replace(/ahas/gi, 'ah hass')), v = this.pick(w, id); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en'; const known = v && (w ? FEM : MAL).test(v.name); u.pitch = Math.max(.4, Math.min(1.8, (known ? 1 : w ? 1.35 : .7) + (id * 37 % 11 - 5) * .035 + loud * .15)); u.rate = 1.04 + (id % 3) * .04 + loud * .12; u.volume = 1; this.S.speak(u); }
+  hush() { this.S?.cancel(); }
+  /** A word called out by someone near enough to hear, now and then. */
+  word(q, list, gap = 5) { const G = this.g, p = q.p, h = G.hero.pos; if (!this.S || !this.on || G.talking || this.S.speaking || G.time - this.w0 < gap || Math.hypot(p.x - h.x, p.z - h.z) > 16) return; this.w0 = G.time; this.speak(list[Math.random() * list.length | 0], q.w0 ?? q.i % 2, q.i, 1); }
+  cry(kind, w, id = 0, p) {
+    const s = this.g.snd, c = s.c; if (!c || !this.on) return; const T = c.currentTime + .005; if (T - this.t0 > .25) { this.t0 = T; this.n = 0; } if (this.n++ > 3) return; const h = this.g.hero.pos, d = p ? Math.hypot(p.x - h.x, p.z - h.z) : 0; if (d > 60) return;
+    const [D, a, b, e, v0, v1, br, vol] = CRY[kind], f = (w ? 225 : 128) * (1 + (id * 29 % 9 - 4) * .03) * (.95 + Math.random() * .1), dur = D * (.9 + Math.random() * .25), out = c.createGain(), pan = c.createStereoPanner?.(), o = c.createOscillator(), o2 = c.createOscillator(), lf = c.createOscillator(), lg = c.createGain(), n = c.createBufferSource(), ng = c.createGain(), src = c.createGain();
+    for (const q of [o, o2]) { q.type = 'sawtooth'; q.frequency.setValueAtTime(f * a, T); q.frequency.linearRampToValueAtTime(f * b, T + dur * .28); q.frequency.exponentialRampToValueAtTime(f * e, T + dur); q.connect(src); } o2.detune.value = 14; lf.frequency.value = 17 + Math.random() * 9; lg.gain.value = f * (kind === 'effort' ? .02 : .05); lf.connect(lg); lg.connect(o.frequency); lg.connect(o2.frequency); if (!s.wn) s.burst('highpass', 9000, 9000, .01, .0001); n.buffer = s.wn; n.loop = true; ng.gain.value = br * .5; n.connect(ng).connect(src);
+    [1, .55, .22].forEach((g, i) => { const l = c.createBiquadFilter(), k = c.createGain(), W = w ? 1.14 : 1; l.type = 'bandpass'; l.Q.value = 6 + i * 2; l.frequency.setValueAtTime(VOW[v0][i] * W, T); l.frequency.linearRampToValueAtTime(VOW[v1][i] * W, T + dur * .8); k.gain.value = g; src.connect(l).connect(k).connect(out); });
+    const V = vol * 1.5 / (1 + d * .09); out.gain.setValueAtTime(0, T); out.gain.linearRampToValueAtTime(V, T + Math.min(.035, dur * .2)); out.gain.setValueAtTime(V, T + dur * .5); out.gain.exponentialRampToValueAtTime(.0008, T + dur); if (pan && p) { const cy = this.g.cy; pan.pan.value = Math.max(-.8, Math.min(.8, ((p.x - h.x) * Math.cos(cy) - (p.z - h.z) * Math.sin(cy)) / 14)); out.connect(pan).connect(s.m); } else out.connect(s.m); for (const q of [o, o2, lf, n]) { q.start(T); q.stop(T + dur + .02); }
+  }
+}

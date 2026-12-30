@@ -6,7 +6,7 @@ from scipy.spatial import cKDTree
 from scipy.ndimage import gaussian_filter,map_coordinates
 from skimage.measure import marching_cubes
 from PIL import Image
-N=np.array;W='girl' if 'girl' in sys.argv else 'boy';G=W=='girl';FK='folk' in sys.argv;OUT=('folkw' if G else 'folkm') if FK else 'girl' if G else 'hero';GS=1.75 if FK else 1.;R=np.random.RandomState(7);OY=-.0385 if G else 0.
+N=np.array;W='girl' if 'girl' in sys.argv else 'boy';G=W=='girl';FK='folk' in sys.argv;SW='swim' in sys.argv;OUT=('folkw' if G else 'folkm')+('s' if SW else '') if FK else 'girl' if G else 'hero';GS=1.75 if FK else 1.;R=np.random.RandomState(7);OY=-.0385 if G else 0.
 unit=lambda a:a/(np.linalg.norm(a,axis=-1,keepdims=True)+1e-9)
 ss=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1))
 def cap(p,a,b,r0,r1):
@@ -183,8 +183,13 @@ arm=unit(A[1] - N(A[0])) if 0 else unit(N(A[1])-N(A[0]));a2=unit(J['foreL']-J['a
 def sleeve(p): q=np.stack([np.abs(p[...,0]),p[...,1],p[...,2]],-1)-J['armL'];h=q@a2;return np.where(np.linalg.norm(q-h[...,None]*a2,axis=-1)<.098,h,-.2)
 NK=N([0,1.470,.030]) if not G else N([0,1.468,.034]);neckd=lambda p:np.linalg.norm((p-NK)*N([1.,.80,.92]),axis=-1)-(.082 if G else .076)
 SL=.125 if G else .155;HEM=.925 if G else .90;LEG=.115 if G else .52
+if SW: SL,HEM,LEG=(.0,1.10,.775) if G else (.155,.90,.56) # a sporty two-piece, or board shorts
+WAIST=(.945 if SW else HEM+.028) if G else HEM+.028
 body=(~hd)&(til[:,0]!=1)|((til[:,0]==1)&(til[:,1]%2==1));vis=np.zeros(len(VW),bool);vis|=neckd(VW)<.022;vis|=(sleeve(VW)>SL-.03)&(np.abs(VW[:,0])>.2)&(VW[:,1]>.7)
 if not G: vis|=(VW[:,1]<LEG+.04)&(VW[:,1]>.125)
+if SW:
+    ax0,y0_=np.abs(VW[:,0]),VW[:,1];vis[:]=True;vis&=~((y0_>LEG+.05)&(y0_<WAIST-.03)&(ax0<.19)&(W0[:,[5,6,7,11,12,13]].sum(1)<.2))
+    if G: vis&=~((y0_>HEM+.03)&(y0_<1.27)&(sleeve(VW)<-.02))
 keep=body&(til[:,0]!=4)&vis[T0].all(1)
 def skinpart(m,uv):
     i,u,t=corner(T0[m],uv);x=VW[i];c=np.ones((len(i),3));hand=W0[i][:,[7,13]+list(range(17,NB))].sum(1)
@@ -331,7 +336,7 @@ def shirt(p,n):
     a=np.abs((u+100)%2-1);dm=a+np.abs(v);col=np.where((dm<.42)[...,None],GOLD,np.where((dm<.72)[...,None],CREAM,np.where((dm<1.02)[...,None],(N([.46,.16,.42]) if G else N([.74,.22,.17])),N([.13,.30,.31]) if G else N([.14,.13,.20]))));col=np.where((np.abs(v)>.86)[...,None],CREAM,col)*(.88+.12*np.sign(np.sin(p[...,0]*1500)*np.sin(y*1500)))[...,None];m=((np.abs(v)<1.02)&tor)[...,None];c=np.where(m,col,c)
     c=rib(c,neckd(p)-.0,.013,CREAM);c=rib(c,SL-sleeve(p),.011,CREAM);g=y-HEM;c=c*(1-.28*np.exp(-((g-.018)/.0010)**2))[...,None]
     return c*(.80+.20*ss(-.9,.25,n[...,1]))[...,None]*(1-.22*ss(.05,-.02,sleeve(p)-.07)*np.exp(-((np.abs(p[...,0])-.17)/.03)**2)*ss(1.33,1.24,y))[...,None]
-garment(P,f,s,[lambda v:HEM+.004*np.sin(v[:,0]*9)-v[:,1],lambda v:np.maximum(sleeve(v)-SL,-1.),lambda v:np.where(v[:,1]>1.33,-neckd(v),-1.)],shirt,(0,1024,768,768,-.33,.33,.86,1.52,True))
+if G or not SW: garment(P,f,s,[lambda v:HEM+.004*np.sin(v[:,0]*9)-v[:,1],lambda v:np.maximum(sleeve(v)-SL,-1.),lambda v:np.where(v[:,1]>1.33,-neckd(v),-1.)],shirt,(0,1024,768,768,-.33,.33,.86,1.52,True))
 s=.0078*GS;P,f=field(lambda q:(W0[q][:,[5,6,7,11,12,13]].sum(1)<.4)&(VW[q][:,1]<1.10),(-.27,.05,-.22),(.27,1.05,.22),s,.012);f-=.010 if G else .012;ax_=np.abs(P[...,0]);k0=(.115 if G else .02)*s;j0=int((.80-.05)/s);g=f+np.where(P[...,1]<.80,np.maximum(0,.030-ax_)*2.6,0)
 for j in range(j0,-1,-1): g[:,j]=np.minimum(g[:,j],g[:,j+1]+k0)
 f=gaussian_filter(g,.7);y=P[...,1];fold=noise(P*N([1,1.6,1]),20,41)*.6+noise(P,40,42)*.4-.5;f+=gaussian_filter(fold,.8)*.009*(.3+np.exp(-((y-.50)/.07)**2)+np.exp(-((y-.13)/.05)**2)+.6*np.exp(-((y-.84)/.05)**2))
@@ -342,9 +347,9 @@ def pants(p,n):
     for g in(y-LEG-.020,ax-.004-0*y if 0 else np.where(y>.84,ax-.004,9),np.where((y>.86)&(y<.96)&(z>0),ax+.75*(y-.86)-.165,9),y-.965): m=st(g)[...,None]*.75;c=c*(1-m)+tan*m
     if not G and not FK: g=y-LEG;m=((g<.030)&(g>.012))[...,None];v=(g-.021)/.009;dm=np.abs((ax/.010+z/.010+100)%2-1)+np.abs(v);c=np.where(m,np.where((dm<.55)[...,None],GOLD,np.where((dm<1.)[...,None],CREAM,N([.10,.40,.41]))),c)
     return c*(.78+.22*ss(-.9,.3,n[...,1]))[...,None]*(1-.35*ss(.03,.0,ax)*ss(.86,.78,y))[...,None]
-garment(P,f,s,[lambda v:LEG+.003*np.sin(v[:,2]*30)-v[:,1],lambda v:v[:,1]-HEM-.028],pants,(1536,1024,256,1024,-.27,.27,.05,1.05,True))
+garment(P,f,s,[lambda v:LEG+.003*np.sin(v[:,2]*30)-v[:,1],lambda v:v[:,1]-WAIST],pants,(1536,1024,256,1024,-.27,.27,.05,1.05,True))
 # shoes, socks and a woven bracelet
-for q,sd in((1,'L'),(-1,'R')):
+for q,sd in() if SW else((1,'L'),(-1,'R')):
     an=J['foot'+sd];c=an+N([q*.006,-.045,.045]);a=q*.09;ca,sa=np.cos(a),np.sin(a);lo,hi=an-N([.09,.095,.10]),an+N([.09,.10,.20]);loc=lambda p:(lambda r:np.stack([r[...,0]*ca-r[...,2]*sa,r[...,1],r[...,0]*sa+r[...,2]*ca],-1))(p-c)
     def up(p): r=loc(p);u=su(.035,ell(r,(0,.0,-.045),(.040,.048,.060)),ell(r,(0,-.012,.050),(.045,.036,.076)),cap(r,(0,.0,-.035),(0,.046,-.043),.040,.042),cap(r,(0,.022,-.005),(0,-.002,.055),.030,.026));return np.maximum(np.maximum(u,.026-p[...,1]),p[...,1]-.106+.10*np.clip(r[...,2]+.03,-.05,.03))
     def sole(p): r=loc(p);z=np.clip(r[...,2],-.055,.074);o=np.hypot(r[...,0],r[...,2]-z)-(.0445+.006*np.clip(r[...,2]*10,-.5,1));return su(.004,np.maximum(o,np.abs(p[...,1]-.017)-.016),np.maximum(o+.003,np.abs(p[...,1]-.030)-.004))
@@ -362,8 +367,10 @@ for v,t,uv,w,n,c in O: [q[k].append(x) for k,x in enumerate((v,t+base,uv,w,n,c))
 V,T,UV,WW,NN,C=[np.concatenate(x) for x in q];o=np.argsort(-WW,1)[:,:4];w=np.take_along_axis(WW,o,1);w/=w.sum(1,keepdims=True);wq=np.round(w*255).astype(int);wq[:,0]+=255-wq.sum(1)
 if FK:
     h=np.concatenate([np.full(len(o_[0]),t=='hair') for o_,t in zip(O,KEEP)]);np.savez(f'raw/ch/{OUT}.npz',v=V,t=T,uv=UV,w=WW,n=NN,c=C,hair=h,J=N([J[b] for b in names]))
-    X=[[(.80,.24,.20),(.22,.27,.40),1,0],[(.93,.92,.88),(.30,.26,.22),0,.1],[(.24,.42,.66),(.20,.21,.25),3,-.05],[(.88,.66,.20),(.24,.32,.45),4,.04],[(.34,.55,.36),(.42,.36,.28),2,-.1],[(.52,.34,.60),(.20,.24,.36),4,.06]];S0,H0=SKIN,HAIR
+    X=[[(.80,.24,.20),(.22,.27,.40),1,0],[(.93,.92,.88),(.30,.26,.22),0,.1],[(.24,.42,.66),(.20,.21,.25),3,-.05],[(.88,.66,.20),(.24,.32,.45),4,.04],[(.34,.55,.36),(.42,.36,.28),2,-.1],[(.52,.34,.60),(.20,.24,.36),4,.06],[(.12,.21,.40),(.07,.09,.17),0,0],[(.085,.085,.10),(.15,.15,.18),0,-.05]];S0,H0=SKIN,HAIR
+    if SW: X=[[(.90,.20,.24),(.90,.20,.24),0,.08],[(.10,.42,.52),(.10,.42,.52),1,-.04],[(.95,.72,.16),(.12,.16,.34),4,-.12]] if G else [[(1,1,1),(.12,.36,.62),0,.05],[(1,1,1),(.86,.34,.16),0,-.08],[(1,1,1),(.10,.44,.36),0,-.16]]
     for i_,(a,b,st,dk) in enumerate(X):
+        if 'new' in sys.argv and i_<6: continue
         TOP,BOT,STY=N(a),N(b),st;SKIN=np.clip(S0*(1+dk),0,1);HAIR=H0*(1+.4*(i_%3==1));[f_() for f_ in REP];tex[768:1024,1280:1536]=1;Image.fromarray(np.round(np.clip(tex,0,1)*255).astype('u1')).resize((768,768),Image.LANCZOS).save(f'../public/data/{OUT}{i_}.webp',quality=80,method=5)
     print(W,'folk',len(V),len(T),'hair',h.sum());sys.exit()
 raw=[V.astype('<f4'),T.astype('<u4'),np.round(unit(NN)*127).astype('i1'),np.round(np.clip(C,0,1)*255).astype('u1'),o.astype('u1'),wq.astype('u1'),np.round(np.clip(UV,0,1)*65535).astype('<u2')]

@@ -1,6 +1,7 @@
 // The jeepney and the motorcycle: their models, how they drive, and where they wait for you.
 import * as THREE from 'three';
-import { traffic, loft, slice, flat, arch } from './cars.js';
+import { traffic, loft, slice, flat, arch, SPORT } from './cars.js';
+import { motor, sport, heli, rotor } from './craft.js';
 import { ground, waterLevel, dress } from './world.js';
 import { Geo, addBox, dropBoxes, pushOut } from './geo.js';
 import { solidTint, person } from './tiles.js';
@@ -9,11 +10,13 @@ const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), clamp = (v,
 // speeds in m/s; wb wheelbase; r and at: circles that touch walls; seat: where John's feet would be if he stood
 export const KIND = {
   jeepney: { name: 'jeepney', cruise: 15, max: 24, acc: 5, brake: 13, wb: 3.5, steer: .56, hw: 1.02, hl: 2.75, tall: 2.2, r: 1, at: [1.75, 0, -1.6], seat: [.45, .16, .42], cam: 9.6, eye: 2.5, wheel: .42 },
-  motor: { name: 'motorcycle', cruise: 19, max: 32, acc: 8, brake: 15, wb: 1.28, steer: .6, hw: .36, hl: 1.02, tall: 1.2, r: .42, at: [.6, -.55], seat: [0, .03, -.2], cam: 5.4, eye: 1.6, wheel: .31, two: 1 },
+  motor: { name: 'motorcycle', cruise: 21, max: 38, acc: 10.5, brake: 17, wb: 1.28, steer: .6, hw: .36, hl: 1.02, tall: 1.2, r: .42, at: [.6, -.55], seat: [0, .03, -.2], cam: 5.4, eye: 1.6, wheel: .31, two: 1 },
+  sport: { name: 'sports car', cruise: 26, max: 46, acc: 13, brake: 20, wb: 2.7, steer: .5, hw: .96, hl: 2.14, tall: 1.15, r: .92, at: [1.3, 0, -1.3], seat: [.4, -.32, -.18], cam: 6.9, eye: 1.35, wheel: .335 },
+  heli: { name: 'helicopter', cruise: 34, max: 62, wb: 2, hw: .95, hl: 1.9, tall: 2.6, r: 1.5, at: [0], seat: [.34, -.05, -.16], cam: 11, eye: 2.2, wheel: .3 },
   bike: { name: 'bicycle', cruise: 6.5, max: 11, acc: 3.6, brake: 9, wb: 1.05, steer: .6, hw: .3, hl: .88, tall: 1.1, r: .38, at: [.5, -.5], seat: [0, .07, -.2], cam: 4.8, eye: 1.6, wheel: .34, two: 1 },
 };
 // half sizes of the other traffic
-const TRAFFIC = { jeepney: [1, 2.7], bus: [1.25, 5.3], car: [.9, 2.1], van: [.95, 2.4], motor: [.4, 1], tricycle: [1, 1.2] };
+const TRAFFIC = { jeepney: [1, 2.7], bus: [1.25, 5.3], car: [.9, 2.1], van: [.95, 2.4], motor: [.4, 1], tricycle: [1, 1.2], sport: [.96, 2.14] };
 
 const CH = '#dfe3e6', DK = '#1b1b1e';
 function wheel(r, w, spokes, g = new Geo(), n = 18) {
@@ -48,19 +51,6 @@ function jeepney(R = '#c22f24') {
   g.box(0, .44, -2.72, 1.7, .08, .26, CH); for (let i = 0; i < 7; i++) g.box(-.75 + i * .25, 1.93, 1.17, .1, .12, .02, i % 2 ? Y : B); // step and fringe
   return g;
 }
-function motor(R = '#d4452c', f = new Geo()) {
-  const g = new Geo(); g.gloss = f.gloss = 1;
-  g.bar([0, .72, .42], [0, .42, .12], .035, '#2a2a2e'); g.bar([0, .72, .42], [0, .74, -.6], .03, '#2a2a2e'); g.bar([0, .42, .12], [0, .33, -.2], .03, '#2a2a2e');
-  g.box(0, .3, .04, .2, .28, .34, '#8b9095'); g.bar([-.14, .42, .06], [.14, .42, .06], .09, '#6a6f74', 10); g.bar([0, .5, .16], [0, .62, .24], .07, '#a7acb1', 8);
-  g.ball(0, .82, .2, .15, .13, .3, R, 14); g.ball(0, .86, .2, .1, .11, .25, '#f7efe0', 12); g.box(0, .79, -.36, .25, .1, .82, '#17171a', { taper: .88 }); g.box(0, .74, -.36, .22, .06, .78, '#3a3a3e');
-  for (const s of [-1, 1]) { g.box(s * .1, .55, -.28, .035, .2, .36, R, { taper: .8 }); g.bar([s * .07, .33, -.2], [s * .085, .31, -.62], .028, '#4a4d52', 6); g.bar([s * .12, .72, -.42], [s * .12, .34, -.62], .032, CH, 6); g.bar([s * .06, .28, .02], [s * .3, .28, .02], .02, DK, 5); g.bar([s * .08, .36, -.5], [s * .24, .36, -.5], .016, DK, 5); }
-  g.bar([-.14, .34, .1], [-.17, .27, -.2], .03, CH, 7); g.bar([-.17, .27, -.2], [-.18, .37, -.86], .05, CH, 9, .06); // exhaust
-  g.box(0, .68, -.74, .16, .05, .34, R); g.box(0, .66, -.92, .13, .08, .05, '#d01f1a'); g.box(0, .5, -.95, .2, .13, .015, '#f4f1e6'); g.bar([.1, .3, -.05], [.2, .02, -.12], .014, DK, 4);
-  // f turns with the handlebar; origin on the steering axis at z .52
-  for (const s of [-1, 1]) { f.bar([s * .075, 0, .14], [s * .075, .74, -.06], .022, CH, 6); f.bar([s * .02, .98, -.1], [s * .36, 1.0, -.2], .015, DK, 5); f.bar([s * .25, .995, -.17], [s * .39, 1.0, -.21], .024, '#111', 6); f.bar([s * .24, 1.0, -.16], [s * .3, 1.2, -.13], .009, DK, 4); f.ball(s * .31, 1.24, -.13, .07, .05, .015, '#2a2d31', 8); f.ball(s * .15, .84, .02, .03, .03, .04, '#ff9d2e', 6); }
-  f.bar([0, .7, -.05], [0, .98, -.1], .03, '#2a2a2e', 6); f.box(0, .325, .14, .13, .03, .42, R); f.ball(0, .86, .02, .11, .115, .1, R, 10); f.ball(0, .86, .07, .085, .09, .07, '#fff7dc', 10);
-  return [g, f];
-}
 function bike() {
   const g = new Geo(), f = new Geo(); g.gloss = f.gloss = 1; const R = '#2f8a78', b = (p, q, r = .018, c = R) => g.bar(p, q, r, c, 7); const S = [0, .84, -.2], K = [0, .3, -.08], H = [0, .82, .36], A = [0, .34, -.52];
   b(S, K); b([0, .76, -.19], H, .02); b(K, [0, .7, .39], .022); for (const s of [-1, 1]) { b([s * .045, .3, -.1], [s * .05, .34, -.52], .01); b([s * .03, .74, -.19], [s * .05, .34, -.52], .009); }
@@ -70,28 +60,36 @@ function bike() {
 }
 function hoop(r) { const g = new Geo(), P = (a, q) => [0, Math.cos(a) * q, Math.sin(a) * q]; for (let i = 0; i < 20; i++) { const a = i / 20 * 6.2832, b = (i + 1) / 20 * 6.2832; g.bar(P(a, r - .018), P(b, r - .018), .018, DK, 6); g.bar(P(a, r - .04), P(b, r - .04), .009, CH, 4); if (i % 2) g.bar(P(a, .02), P(a, r - .04), .003, CH, 3); } g.bar([-.04, 0, 0], [.04, 0, 0], .022, CH, 7); return g; }
 const put = (geo, p) => { const m = new THREE.Mesh(geo, solidTint); m.castShadow = m.receiveShadow = true; p.add(m); return m; };
-/** The same models for the traffic, in one piece; white paint takes each vehicle's own colour. */
-function trafficModels(cars) {
-  const moto = () => { const [b, f] = motor('#ffffff', new Geo().at(0, 0, .52)); b.join(f); for (const z of [.66, -.62]) wheel(.31, .1, true, b.at(0, .31, z), 10); b.at(0, 0, 0); person(b, 0, .93, -.3, '#3a6ea5', 'ride'); return b; }; for (const k of ['car', 'van', 'bus', 'tricycle']) cars.m[k].geometry = traffic(k, moto, person);
-  const W = '#ffffff', j = jeepney(W); for (const x of [-.8, .8]) for (const z of [1.9, -1.6]) wheel(.42, .26, false, j.at(x, .42, z), 10); j.at(0, 0, 0); person(j, .45, 1.12, .3, '#e9e4d6'); for (const [x, z, a, c] of [[.6, -.7, Math.PI / 2, '#3a6ea5'], [-.6, -1.3, -Math.PI / 2, '#d9a02c'], [.6, -1.8, Math.PI / 2, '#8a4a9a']]) { j.at(x, 0, z, a); person(j, 0, 1.14, -.02, c); }
-  for (const [k, g] of [['jeepney', j], ['motor', moto()]]) { cars.m[k].geometry.dispose(); cars.m[k].geometry = g.make(); }
+/** One vehicle in one piece, with P drawing the people in it; white paint takes each vehicle's own colour. */
+function model(k, P) {
+  const moto = () => { const [b, f] = motor('#ffffff', new Geo().at(0, 0, .52)); b.join(f); for (const z of [.66, -.62]) wheel(.31, .1, true, b.at(0, .31, z), 10); b.at(0, 0, 0); P(b, 0, .93, -.3, '#3a6ea5', 'ride'); return b; };
+  SPORT.body = (g, person) => { g.join(sport('#ffffff')); for (const x of [-.86, .86]) for (const z of [1.38, -1.32]) wheel(.335, .22, false, g.at(x, .335, z), 12); g.at(0, 0, 0); g.gloss = 0; person(g, .4, .5, -.12, '#e9e4d6'); };
+  if (k === 'motor') return moto().make(); if (k === 'bike') return bike()[0].make(); if (k === 'heli') return heli().make(); if (k === 'police') k = 'car'; if (k !== 'jeepney') return traffic(k, moto, P);
+  const j = jeepney('#ffffff'); for (const x of [-.8, .8]) for (const z of [1.9, -1.6]) wheel(.42, .26, false, j.at(x, .42, z), 10); j.at(0, 0, 0); P(j, .45, 1.12, .3, '#e9e4d6'); for (const [x, z, a, c] of [[.6, -.7, Math.PI / 2, '#3a6ea5'], [-.6, -1.3, -Math.PI / 2, '#d9a02c'], [.6, -1.8, Math.PI / 2, '#8a4a9a']]) { j.at(x, 0, z, a); P(j, 0, 1.14, -.02, c); } return j.make();
 }
-class Ride {
-  constructor(scene, kind, fake) {
+function trafficModels(cars) { for (const k in cars.m) { cars.m[k].geometry.dispose(); cars.m[k].geometry = model(k, person); } }
+/** The same vehicle with nobody inside, for wrecks. */
+const HUSK = {}; export const husk = k => HUSK[k] ||= model(k, () => {});
+/** The painted H. */
+function pad() { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#5c6166'; g.beginPath(); g.arc(128, 128, 126, 0, 7); g.fill(); g.strokeStyle = '#f7efe0'; g.lineWidth = 10; g.beginPath(); g.arc(128, 128, 108, 0, 7); g.stroke(); g.fillStyle = '#f0b22d'; g.fillRect(74, 66, 24, 124); g.fillRect(158, 66, 24, 124); g.fillRect(90, 116, 76, 24); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const m = new THREE.Mesh(new THREE.CircleGeometry(4.4, 40).rotateX(-Math.PI / 2), dress(new THREE.MeshLambertMaterial({ map: t, transparent: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }))); m.receiveShadow = true; m.visible = false; return m; }
+export class Ride {
+  constructor(scene, kind, fake, paint) {
     this.kind = kind; this.s = KIND[kind]; const g = this.g = new THREE.Group(), s = this.s; g.rotation.order = 'YXZ'; g.visible = false; this.wheels = []; this.turn = []; scene.add(g);
     const wh = (geo, x, z, front, p = g) => { const t = new THREE.Group(); t.position.set(x, s.wheel, z); p.add(t); this.wheels.push(put(geo, t)); if (front) this.turn.push(t); };
-    if (kind === 'jeepney') { put(jeepney().make(), g); const W = wheel(.42, .26).make(); for (const x of [-.8, .8]) { wh(W, x, 1.9, true); wh(W, x, -1.6); } const a = sign('CARMEN - TAGBILARAN', 1.6, .26, '#f7efe0', '#c22f24'); a.position.set(0, 2.31, 1.42); g.add(a); for (const x of [-1, 1]) { const b = sign('LAKAD BOHOL', 1.9, .24, '#1f5f86', '#f7efe0'); b.position.set(x * 1.056, 2.0, -.7); b.rotation.y = x * Math.PI / 2; g.add(b); } }
-    else { const bk = kind === 'bike', [b, f] = bk ? bike() : motor(), W = bk ? hoop(.34).make() : wheel(.31, .1, true).make(), F = new THREE.Group(); put(b.make(), g); F.position.set(0, 0, .52); put(f.make(), F); g.add(F); this.turn.push(F); const t = new THREE.Group(); t.position.set(0, s.wheel, bk ? .02 : .14); F.add(t); this.wheels.push(put(W, t)); wh(W, 0, bk ? -.52 : -.62); if (bk) { const c = new Geo(); for (const e of [-1, 1]) { c.bar([e * .07, 0, 0], [e * .07, e * .16, 0], .011, CH, 5); c.box(e * .12, e * .16 - .01, 0, .09, .02, .07, DK); } this.crank = put(c.make(), g); this.crank.position.set(0, .3, -.08); } }
+    if (kind === 'jeepney') { put(jeepney().make(), g); const W = wheel(.42, .26).make(); for (const x of [-.8, .8]) { wh(W, x, 1.9, true); wh(W, x, -1.6); } const a = sign('CARMEN - TAGBILARAN', 1.6, .26, '#f7efe0', '#c22f24'); a.position.set(0, 2.31, 1.42); g.add(a); for (const x of [-1, 1]) { const b = sign('BOL-ANON', 1.9, .24, '#1f5f86', '#f7efe0'); b.position.set(x * 1.056, 2.0, -.7); b.rotation.y = x * Math.PI / 2; g.add(b); } }
+    else if (kind === 'sport') { put(sport().make(), g); const W = wheel(.335, .24).make(); for (const x of [-.86, .86]) { wh(W, x, 1.38, true); wh(W, x, -1.32); } }
+    else if (kind === 'heli') { put(heli().make(), g); const B = new THREE.MeshBasicMaterial({ color: '#30343a', transparent: true, opacity: .16, depthWrite: false, side: THREE.DoubleSide }), T = this.top = new THREE.Group(), K = this.tail = new THREE.Group(); T.position.set(0, 2.66, -.4); put(rotor(4.2, 3, .24).make(), T); K.position.set(.14, 1.6, -5.18); K.rotation.z = Math.PI / 2; this.tb = put(rotor(.62, 3, .1).make(), K); this.blur = new THREE.Mesh(new THREE.CircleGeometry(4.2, 40).rotateX(-Math.PI / 2), B); this.blur.position.copy(T.position); this.blur.visible = false; g.add(T, K, this.blur); }
+    else { const bk = kind === 'bike', [b, f] = bk ? bike() : motor(paint), W = bk ? hoop(.34).make() : wheel(.31, .1, true).make(), F = new THREE.Group(); put(b.make(), g); F.position.set(0, 0, .52); put(f.make(), F); g.add(F); this.turn.push(F); if (!bk) { const k = new Geo(); k.bar([.1, .3, -.05], [.2, .02, -.12], .012, DK, 4); this.stand1 = put(k.make(), g); } const t = new THREE.Group(); t.position.set(0, s.wheel, bk ? .02 : .14); F.add(t); this.wheels.push(put(W, t)); wh(W, 0, bk ? -.52 : -.62); if (bk) { const c = new Geo(); for (const e of [-1, 1]) { c.bar([e * .07, 0, 0], [e * .07, e * .16, 0], .011, CH, 5); c.box(e * .12, e * .16 - .01, 0, .09, .02, .07, DK); } this.crank = put(c.make(), g); this.crank.position.set(0, .3, -.08); } }
     if (fake) { const m = new THREE.Mesh(new THREE.PlaneGeometry(s.hw * 2.2, s.hl * 2.05), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: .32, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -12 })); m.rotation.x = -Math.PI / 2; m.position.y = .07; g.add(m); }
     this.pos = new THREE.Vector3(); this.on = false; this.yaw = this.v = this.vy = this.st = this.pt = this.rl = this.spin = 0;
   }
   park() { this.v = this.vy = 0; this.free(); const s = this.s, p = this.pos; this.box = addBox({ x: p.x, z: p.z, hw: s.hw, hl: s.hl, a: -this.yaw, y0: p.y - .5, y1: p.y + s.tall }); }
   free() { if (this.box) dropBoxes([this.box]); this.box = null; }
   hide() { this.free(); this.on = this.g.visible = false; }
-  show() { const g = this.g; g.position.copy(this.pos); g.rotation.set(this.pt, this.yaw, this.rl); for (const w of this.wheels) w.rotation.x = this.spin; if (this.crank) this.crank.rotation.x = this.spin * .42; for (const t of this.turn) t.rotation.y = this.st; g.updateMatrixWorld(true); }
+  show() { const g = this.g; if (this.stand1) this.stand1.visible = !!this.box || !this.v && !!this.box; const wl = this.on || this.whl ? this.whl || 0 : 0, up = Math.abs(Math.sin(wl)) * this.s.wb / 2; g.position.copy(this.pos); g.position.y += up; g.rotation.set(this.pt - wl, this.yaw, this.rl); for (const w of this.wheels) w.rotation.x = this.spin; if (this.crank) this.crank.rotation.x = this.spin * .42; for (const t of this.turn) t.rotation.y = this.st; if (this.top) { this.top.rotation.y = this.rot || 0; this.tb.rotation.y = (this.rot || 0) * 3; this.blur.visible = this.rpm > .6; } g.updateMatrixWorld(true); }
 }
 export class Drive {
-  constructor(scene, tiles, hero) { trafficModels(tiles.cars); this.tiles = tiles; this.h = hero; this.cur = null; this.near = null; this.fleet = [new Ride(scene, 'motor', hero.fake), new Ride(scene, 'jeepney', hero.fake), new Ride(scene, 'bike', hero.fake)]; this.t = 0; this.road = true; this.fresh = true; }
+  constructor(scene, tiles, hero) { trafficModels(tiles.cars); this.tiles = tiles; this.h = hero; this.cur = null; this.near = null; this.fleet = [new Ride(scene, 'motor', hero.fake), new Ride(scene, 'jeepney', hero.fake), new Ride(scene, 'bike', hero.fake), new Ride(scene, 'sport', hero.fake), new Ride(scene, 'heli', hero.fake)]; this.pad = pad(); scene.add(this.pad); this.t = 0; this.road = true; this.fresh = true; }
   /** Calls f(road, segment, distance, x, z) for every road piece within R metres. */
   scan(x, z, R, f) {
     for (const t of this.tiles.map.values()) if (t.ready && x > t.x - R && z > t.z - R && x < t.x + 4096 + R && z < t.z + 4096 + R) for (const r of t.roads) {
@@ -108,15 +106,19 @@ export class Drive {
       let ok = true; for (const m of [-2, 0, 2, 4.5, 7, 9.5, 12, 14.5, 17, 19.5, 22, 24.5, 27]) if (ok && pushOut({ x: x + dx * m, y, z: z + dz * m }, s.hw + .5, 2)) ok = false; if (ok) this.scan(x, z, 9, (q, _, d) => { if (d < q.w + s.hw + .2) ok = false; }); if (ok) return { x, y, z, yaw: Math.atan2(dx, dz) };
     }
   }
-  /** Keeps both rides waiting somewhere near John, and finds the one in reach. */
+  /** Flat open ground for the helicopter, beside a tourist spot. */
+  helipad(p) {
+    const a = this.places.find(q => q.go && Math.hypot(q.go.x - p.x, q.go.z - p.z) < 330); if (!a) return; for (let k = 0; k < 110; k++) { const r = 24 + k * .8, b = a.go.look + k * 2.4, x = a.go.x + Math.sin(b) * r, z = a.go.z + Math.cos(b) * r, y = ground(x, z); if (y < 1.2 || waterLevel(x, z) > y - .5 || !this.tiles.state(x, z)) continue; let ok = true, top = y; for (let i = 0; i < 8 && ok; i++) { const t = i * .785, u = ground(x + Math.sin(t) * 4.2, z + Math.cos(t) * 4.2); if (Math.abs(u - y) > (k < 70 ? .24 : .5)) ok = false; top = Math.max(top, u); } if (!ok || pushOut({ x, y, z }, 5.5, 4)) continue; this.scan(x, z, 14, (r, _, d) => { if (d < r.w + 5) ok = false; }); if (ok && !this.fleet.some(c => c.on && Math.hypot(c.pos.x - x, c.pos.z - z) < 9)) return { x, y, z, yaw: a.go.look, top }; }
+  }
+  /** Keeps every ride waiting somewhere near John, and finds the one in reach. */
   tick(dt) {
-    const p = this.h.pos; if ((this.t -= dt) < 0) { this.t = 1; if (!this.cur && this.h.agl < 70) for (const c of this.fleet) if (!c.on || Math.hypot(c.pos.x - p.x, c.pos.z - p.z) > 420) { const q = this.spot(c.s, this.fresh ? 7 : 40, this.fleet.filter(q => q !== c && q.on).map(q => q.pos)); if (q) { c.hide(); c.pos.set(q.x, q.y, q.z); c.yaw = q.yaw; c.st = c.s.two ? .35 : 0; this.settle(c); c.on = c.g.visible = true; c.park(); } } if (this.fleet.every(c => c.on)) this.fresh = false; }
-    this.near = null; if (!this.cur && this.h.mode !== 'swim') { let bd = 2.4; for (const c of this.fleet) if (c.on && Math.abs(c.pos.y - p.y) < 3.2) { const dx = p.x - c.pos.x, dz = p.z - c.pos.z, S = Math.sin(c.yaw), C = Math.cos(c.yaw), d = Math.hypot(Math.max(0, Math.abs(dx * S + dz * C) - c.s.hl), Math.max(0, Math.abs(dx * C - dz * S) - c.s.hw)); if (d < bd) { bd = d; this.near = c; } } if (!this.near && this.h.mode === 'walk') this.near = this.beasts?.mount(p) || null; }
+    const p = this.h.pos; for (const c of this.fleet) if (c.top && c !== this.cur && (c.rpm > 0 || c.fall)) { c.rpm = Math.max(0, c.rpm - dt * .25); c.rot += c.rpm * 34 * dt; if (c.fall) { const g = Math.max(ground(c.pos.x, c.pos.z), waterLevel(c.pos.x, c.pos.z)); c.pos.y = Math.max(g, c.pos.y - 9 * dt); if (c.pos.y <= g) { c.fall = 0; c.park(); } else c.free(); } c.show(); } if ((this.t -= dt) < 0) { this.t = 1; if (!this.cur && this.h.agl < 70) for (const c of this.fleet) if (!c.on || Math.hypot(c.pos.x - p.x, c.pos.z - p.z) > 420) { const q = c.kind === 'heli' ? this.helipad(p) : this.spot(c.s, this.fresh ? 7 : 40, this.fleet.filter(q => q !== c && q.on).map(q => q.pos)); if (q) { c.hide(); c.pos.set(q.x, q.y, q.z); c.yaw = q.yaw; c.st = c.s.two ? .35 : 0; this.settle(c); c.on = c.g.visible = true; c.park(); if (c.kind === 'heli') { this.pad.position.set(q.x, q.top + .05, q.z); this.pad.visible = true; } } } if (this.fleet.every(c => c.on || c.kind === 'heli')) this.fresh = false; }
+    this.near = null; if (!this.cur && this.h.mode !== 'swim') { let bd = 2.4; for (const c of this.fleet) if (c.on && Math.abs(c.pos.y - p.y) < 3.2) { const dx = p.x - c.pos.x, dz = p.z - c.pos.z, S = Math.sin(c.yaw), C = Math.cos(c.yaw), d = Math.hypot(Math.max(0, Math.abs(dx * S + dz * C) - c.s.hl), Math.max(0, Math.abs(dx * C - dz * S) - c.s.hw)); if (d < bd) { bd = d; this.near = c; } } if (!this.near && this.h.mode === 'walk') this.near = this.beasts?.mount(p) || this.hail(p); }
   }
   /** New place: both rides are parked again nearby. */
-  reset() { if (this.cur) this.leave(); for (const c of this.fleet) c.hide(); this.fresh = true; this.t = 0; }
-  enter(c) { c.free(); this.cur = c; c.v = c.vy = 0; const h = this.h; h.mode = 'drive'; h.ride = this; h.grounded = true; h.vel.set(0, 0, 0); h.landT = 0; h.pos.copy(c.pos); h.yaw = c.yaw; h.agl = 0; h.capeReset = true; h.cm.visible = c.s.two; this.near = null; }
-  leave() { const c = this.cur; this.cur = null; c.rl = c.s.two ? -.13 : c.rl; c.park(); c.show(); this.h.ride = null; this.h.mode = 'walk'; this.h.cm.visible = true; this.h.capeReset = true; return c; }
+  reset() { if (this.cur) this.leave(); for (const c of this.fleet) c.hide(); this.pad.visible = false; this.fresh = true; this.t = 0; }
+  enter(c) { c.free(); this.cur = c; c.v = c.vy = 0; const h = this.h; h.mode = 'drive'; h.ride = this; h.grounded = true; h.vel.set(0, 0, 0); h.landT = 0; h.pos.copy(c.pos); h.yaw = c.yaw; h.agl = 0; h.capeReset = true; h.cm.visible = !!c.s.two; if (c.pass) { c.show(); c.pass.fare = true; h.root.visible = c.pass.k !== 'bus'; } this.near = null; }
+  leave() { const c = this.cur; this.cur = null; this.h.root.visible = true; if (c.pass) c.pass.fare = false; c.whl = c.la = 0; if (c.kind === 'heli') { c.vel.set(0, 0, 0); c.pt = c.rl = 0; const p = c.pos, g = this.h.floor(p.x, p.z, p.y + .4); this.dropAt = p.y; if (p.y - g > 3) c.fall = 1; else p.y = g; } c.rl = c.s.two ? -.13 : c.rl; c.park(); c.show(); this.h.ride = null; this.h.mode = 'walk'; this.h.cm.visible = true; this.h.capeReset = true; return c; }
   /** Step out beside the door; fly = straight up into the air. */
   exit(fly) {
     const h = this.h, c = this.leave(), s = c.s, S = Math.sin(c.yaw), C = Math.cos(c.yaw); let P = null;
@@ -128,10 +130,22 @@ export class Drive {
     const s = c.s, p = c.pos, S = Math.sin(c.yaw), C = Math.cos(c.yaw), b = s.wb / 2, F = (u, w) => this.h.floor(p.x + C * u + S * w, p.z - S * u + C * w, p.y + .1), f = F(0, b), r = F(0, -b), up = .02, g = (f + r) / 2 + up; let pt = -Math.atan((f - r) / s.wb), rl = c.s.two ? dt ? c.lean : -.13 : Math.atan((F(.8, 0) - F(-.8, 0)) / 1.6) + (c.lean || 0);
     if (!dt) { p.y = g - up + .08; c.pt = pt; c.rl = rl; c.show(); return; }
     const y0 = p.y, y = p.y + (c.vy - 15 * dt) * dt; if (y > g + .02) { c.vy -= 15 * dt; p.y = y; c.air = (c.air || 0) + dt; pt = c.pt; } else { if (c.air > .35) this.thud = Math.min(1, c.air); c.air = 0; p.y = g - y0 > .4 ? y0 + .4 : g; c.vy = clamp((p.y - y0) / dt, -14, 5); }
-    c.slope = -pt; c.pt = damp(c.pt, clamp(pt, -.8, .8), 12, dt); c.rl = damp(c.rl, clamp(rl, -.75, .75), 9, dt);
+    c.slope = -pt; c.pt = damp(c.pt, clamp(pt, -.8, .8), 12, dt); c.rl = damp(c.rl, clamp(rl, -.95, .95), s.two ? 22 : 9, dt);
   }
+  /** The helicopter: W and S lean it, A and D turn it, up and down lift it. */
+  hover(dt, i) {
+    const c = this.cur, s = c.s, p = c.pos, h = this.h; c.vel ||= new THREE.Vector3(); c.rpm = Math.min(1, (c.rpm || 0) + dt * .55); c.rot = (c.rot || 0) + c.rpm * 34 * dt; const live = c.rpm > .8 ? 1 : 0, g = Math.max(h.floor(p.x, p.z, p.y + .4), waterLevel(p.x, p.z) + .3), alt = p.y - g, air = alt > .15, S = Math.sin(c.yaw), C = Math.cos(c.yaw), top = i.fast ? s.max : s.cruise;
+    c.st = damp(c.st, -i.x, 4, dt); if (air) c.yaw = Math.atan2(Math.sin(c.yaw + c.st * 1.25 * dt), Math.cos(c.yaw + c.st * 1.25 * dt)); const fw = (air ? i.y : 0) * top * (i.y < 0 ? .4 : 1), e = 1 - Math.exp(-(i.y ? .85 : .6) * dt), sl = -i.x * (air ? Math.min(1, Math.abs(c.v) / 20) * 3 : 0); c.vel.x += (S * fw + C * sl - c.vel.x) * e; c.vel.z += (C * fw - S * sl - c.vel.z) * e; const vy = live * ((i.up ? 11 : 0) - (i.down ? alt < 9 ? 3.6 : 10 : 0)) - (live ? 0 : air ? 3 : 0); c.vel.y += (vy - c.vel.y) * (1 - Math.exp(-2.2 * dt)); if (!air && !i.up) { c.vel.x *= Math.exp(-6 * dt); c.vel.z *= Math.exp(-6 * dt); }
+    const ox = p.x, oz = p.z; p.addScaledVector(c.vel, dt); const q = { x: p.x, y: p.y, z: p.z }; let hit = null; if (pushOut(q, s.r, s.tall)) { const l = Math.hypot(c.vel.x, c.vel.z); p.x = q.x; p.z = q.z; if (l > 7) hit = 'hit'; c.vel.x *= -.3; c.vel.z *= -.3; } const G2 = Math.max(h.floor(p.x, p.z, p.y + .4), waterLevel(p.x, p.z) + .3); if (G2 > p.y + 2.5) { p.x = ox; p.z = oz; c.vel.x *= -.3; c.vel.z *= -.3; hit = 'hit'; } else if (p.y < G2) { if (c.vel.y < -6) hit = 'hit'; p.y = G2; c.vel.y = Math.max(0, c.vel.y); } p.y = Math.min(p.y, 1600);
+    const f = c.vel.x * S + c.vel.z * C; c.v = Math.hypot(c.vel.x, c.vel.z) * (Math.sign(f) || 1); c.pt = damp(c.pt, air ? clamp(i.y * .26 + f * .002, -.3, .34) : 0, 2.4, dt); c.rl = damp(c.rl, air ? -c.st * -.2 * Math.min(1, Math.abs(c.v) / 12) : 0, 2.6, dt); this.gas = clamp(.3 + Math.abs(i.y) * .4 + (i.up ? .3 : 0), 0, 1); this.alt = p.y - G2; c.show(); h.pos.copy(p); h.yaw = c.yaw; h.vel.copy(c.vel); h.agl = Math.max(0, p.y - ground(p.x, p.z)); h.stat.driven = (h.stat.driven || 0) + Math.abs(c.v) * dt; h.animate(dt, 0, 0); return hit;
+  }
+  /** A passing bus or jeepney close enough to hail. */
+  hail(p) { let b = null, bd = 9; for (const c of this.tiles.cars.list) if (c.on && (c.k === 'bus' || c.k === 'jeepney')) { const d = Math.hypot(c.x - p.x, c.z - p.z) - (c.k === 'bus' ? 3 : 1); if (d < bd && Math.abs(c.y - p.y) < 3) { bd = d; b = c; } } if (!b) return null; const bus = b.k === 'bus'; return { kind: 'pass', pass: b, fare: bus ? 20 : 13, s: { name: bus ? 'bus' : 'jeepney', hw: bus ? 1.25 : 1, hl: bus ? 5.3 : 2.7, tall: bus ? 3 : 2.3, seat: bus ? [.7, .35, 1] : [-.66, .16, -.9], cam: bus ? 13 : 9.6, eye: bus ? 3 : 2.5 }, g: new THREE.Object3D(), pos: new THREE.Vector3(b.x, b.y, b.z), yaw: b.ya || 0, v: 0, st: 0, rl: 0, pt: 0, free() {}, park() {}, hide() {}, show() { this.g.position.copy(this.pos); this.g.rotation.set(0, this.yaw, 0); this.g.updateMatrixWorld(true); } }; }
+  /** Sitting back while somebody else drives. */
+  carried(dt) { const c = this.cur, t = c.pass, h = this.h; this.gas = .3; c.pos.set(t.x ?? c.pos.x, t.y ?? c.pos.y, t.z ?? c.pos.z); c.yaw = t.ya ?? c.yaw; c.v = (this.tiles.cars.sp[t.k] || 10) * (t.go ?? 1); c.show(); h.pos.copy(c.pos); h.yaw = c.yaw; h.vel.set(Math.sin(c.yaw) * c.v, 0, Math.cos(c.yaw) * c.v); h.agl = 0; h.stat.rode = (h.stat.rode || 0) + c.v * dt; h.animate(dt, 0, 0); return null; }
   move(dt, i) {
     if (this.cur.kind === 'beast') { this.gas = 0; this.thud = 0; return this.beasts.ridden(this.cur, this.h, dt, i); }
+    if (this.cur.pass) return this.carried(dt); if (this.cur.kind === 'heli') return this.hover(dt, i);
     const c = this.cur, s = c.s, p = c.pos, h = this.h, y = i.y; let hit = 0; c.flat = i.fast && c.v > 9; if (c.v < 3) c.stand = false; this.gas = Math.abs(y); this.thud = 0;
     if ((this.rt = (this.rt || 0) - dt) < 0) { this.rt = .12; let on = false; this.scan(p.x, p.z, 7, (r, _, d) => { if (d < r.w + .5) on = true; }); this.road = on; }
     const top = (i.fast ? s.max : s.cruise) * (this.road ? 1 : .55), dir = Math.sign(c.v);
@@ -140,19 +154,28 @@ export class Drive {
     else if (y < -.05) c.v += c.v > .4 ? -s.brake * -y * dt : c.v > -5 ? -s.acc * .6 * dt : 0;
     else { c.v -= dir * Math.min(Math.abs(c.v), (1.3 + Math.abs(c.v) * .13) * dt); }
     if (!c.air && (Math.abs(c.v) > .4 || Math.abs(y) > .05)) c.v -= 4.2 * Math.sin(c.slope || 0) * dt;
-    c.st = damp(c.st, -i.x * s.steer / (1 + Math.abs(c.v) * .11), c.s.two ? 7 : 5.5, dt); const yr = clamp(c.v / s.wb * Math.tan(c.st), -9 / Math.max(3, Math.abs(c.v)), 9 / Math.max(3, Math.abs(c.v))); if (!(c.air > .1)) c.yaw = Math.atan2(Math.sin(c.yaw + yr * dt), Math.cos(c.yaw + yr * dt)); c.lean = c.s.two ? -Math.atan(c.v * yr / 9.8) * .7 : c.v * yr * .006;
+const av = Math.abs(c.v), wet = this.wet ? .74 : 1, brk = (i.up || y < -.05 && c.v > .4) && av > 1.5; let yr; this.skid = 0;
+    if (s.two) { // leans first, and the lean makes the turn
+      const m = c.kind === 'bike' ? .6 : c.flat ? .62 : .84, grip = m * wet * (this.road ? 1 : .72), want = -i.x * grip, k = c.kind === 'bike' ? 5 : 4.2, la0 = c.la || 0; c.la = la0 + clamp((want - la0) * k, -2.7, 2.7) * dt; const roll = (c.la - la0) / Math.max(dt, .001), slow = clamp(1 - (av - 2) / 5, 0, 1), sa = -i.x * s.steer * .9, a = c.v / s.wb * Math.tan(sa) * .75, b = av > 1 ? 9.8 * Math.tan(c.la) / c.v : 0; yr = a * slow + b * (1 - slow); c.lean = -(slow ? Math.atan(c.v * yr / 9.8) * slow + c.la * (1 - slow) : c.la); c.st = damp(c.st, av > 2 ? clamp(Math.atan(yr * s.wb / c.v) * 1.6 - roll * .05 * (1 - slow), -s.steer, s.steer) : sa, 12, dt);
+      const load = Math.abs(c.la) / .84; if (brk && av > 7) { this.skid = clamp((av - 7) / 9, 0, 1) * (i.up ? 1 : .6); c.yaw += Math.sin(this.wob = (this.wob || 0) + dt * 13) * .16 * dt * this.skid; } else if (load > .86 && av > 15 && c.kind === 'motor') this.skid = (load - .86) * 3; const go = y > .05 && i.fast && c.v > 1 && c.v < 11 && c.kind === 'motor' && this.road; c.whl = damp(c.whl || 0, go ? .2 : brk ? -.05 * clamp(av / 10, 0, 1) : y * .012, go ? 5 : 7, dt); if (go && c.v < 5) this.skid = Math.max(this.skid, .7);
+    } else { c.st = damp(c.st, -i.x * s.steer / (1 + av * .11), 5.5, dt); const lim = 9 * wet / Math.max(3, av); yr = clamp(c.v / s.wb * Math.tan(c.st), -lim, lim); c.lean = c.v * yr * .006; const lat = av * Math.abs(yr) / (9 * wet); this.skid = brk && av > 9 ? clamp((av - 9) / 10, 0, 1) : lat > .93 && av > 14 ? .55 : c.kind === 'sport' && y > .05 && i.fast && c.v > .5 && c.v < 6 ? .8 : 0; c.whl = damp(c.whl || 0, brk ? -.022 : y * .012, 6, dt); }
+    if (c.air > .1) this.skid = 0; else c.yaw = Math.atan2(Math.sin(c.yaw + yr * dt), Math.cos(c.yaw + yr * dt)); if (!this.road) this.skid *= .4;
     const n = Math.max(1, Math.ceil(Math.abs(c.v) * dt / .4)), S = Math.sin(c.yaw), C = Math.cos(c.yaw), q = {};
     for (let k = 0; k < n; k++) {
       const ox = p.x, oz = p.z, w = c.v * dt / n, e = Math.sign(c.v) || 1; p.x += S * w; p.z += C * w;
       const nx = p.x + S * s.wb / 2 * e, nz = p.z + C * s.wb / 2 * e, fl = h.floor(nx, nz, p.y + .1), wl = waterLevel(nx, nz), back = h.floor(p.x, p.z, p.y + .1); if (wl - fl > .55 || (fl - back) / (s.wb / 2) > .95 && fl > p.y + .5) { p.x = ox; p.z = oz; hit = Math.max(hit, Math.abs(c.v)); c.v *= -.15; break; }
       for (const m of s.at) {
-        const X = q.x = p.x + S * m, Z = q.z = p.z + C * m; q.y = p.y; let t = pushOut(q, s.r, s.tall); for (const o of this.tiles.cars.list) if (o.on && Math.abs(o.x - q.x) < 8 && Math.abs(o.z - q.z) < 8 && Math.abs(o.y - p.y) < 3) t = shove(q, s.r, o) || t; if (!t) continue;
+        const X = q.x = p.x + S * m, Z = q.z = p.z + C * m; q.y = p.y; let t = pushOut(q, s.r, s.tall); for (const o of this.solid || this.tiles.cars.list) if (o.on && Math.abs(o.x - q.x) < 8 && Math.abs(o.z - q.z) < 8 && Math.abs(o.y - p.y) < 3) t = shove(q, s.r, o) || t; if (!t) continue;
         const dx = q.x - X, dz = q.z - Z, l = Math.hypot(dx, dz); if (l < 1e-4) continue; p.x += dx; p.z += dz; const into = -(dx * S + dz * C) / l * Math.sign(c.v); c.yaw += clamp((dx * C - dz * S) * m * .12, -.03, .03); if (into > .15) { hit = Math.max(hit, Math.abs(c.v) * into); c.v *= 1 - Math.min(1, into * 1.1); }
       }
     }
-    this.settle(c, dt); c.spin += c.v * dt / s.wheel; c.show(); h.pos.copy(p); h.yaw = c.yaw; h.vel.set(S * c.v, 0, C * c.v); h.agl = 0; h.stat.driven = (h.stat.driven || 0) + Math.abs(c.v) * dt; h.animate(dt, 0, 0); return hit > 3 ? 'hit' : this.thud ? 'land' : null;
+    this.settle(c, dt); c.spin += c.v * dt / s.wheel; c.show(); h.pos.copy(p); h.yaw = c.yaw; h.vel.set(S * c.v, 0, C * c.v); h.agl = 0; h.stat.driven = (h.stat.driven || 0) + Math.abs(c.v) * dt; h.animate(dt, 0, 0); this.slam = hit; return hit > 3 ? 'hit' : this.thud ? 'land' : null;
   }
+  /** Where the hands belong: the two grips, in the world. */
+  grips() { const c = this.cur, f = c?.kind === 'motor' ? [.325, .998, -.18] : c?.kind === 'bike' ? [.255, 1.015, -.248] : null; if (!f) return null; const F = this.gr ||= [new THREE.Vector3(), new THREE.Vector3()]; c.g.updateMatrixWorld(true); return F.map((v, i) => c.turn[0].localToWorld(v.set(i ? -f[0] : f[0], f[1], f[2]))); }
+  /** The end of the exhaust, in the world. */
+  pipe(v) { const c = this.cur, p = { motor: [-.19, .48, -.88], jeepney: [.98, .36, -2.65], sport: [.4, .3, -2.2] }[c.kind]; return p && c.g.localToWorld(v.set(...p)); }
   /** Puts John's body in the seat. */
-  sit(root) { const c = this.cur; root.position.set(...c.s.seat).applyMatrix4(c.g.matrixWorld); root.quaternion.copy(c.g.quaternion); }
+  sit(root) { const c = this.cur; root.position.set(...c.s.seat).applyMatrix4(c.g.matrixWorld); root.quaternion.copy(c.g.quaternion); if (c.pass?.k === 'jeepney') root.rotateY(Math.PI / 2); }
 }
 function shove(q, r, o) { const [hw, hl] = TRAFFIC[o.k], dx = q.x - o.x, dz = q.z - o.z; let u = dx * o.fz - dz * o.fx, v = dx * o.fx + dz * o.fz; const a = hw + r - Math.abs(u), b = hl + r - Math.abs(v); if (a < 0 || b < 0) return false; if (a < b) u += u < 0 ? -a : a; else v += v < 0 ? -b : b; q.x = o.x + u * o.fz + v * o.fx; q.z = o.z - u * o.fx + v * o.fz; return true; }

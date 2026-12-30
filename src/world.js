@@ -97,7 +97,13 @@ export function townAt(x, z) {
 
 // ---------- shared look: haze, light and clouds' shadow come from one set of uniforms
 /** Medium and High get the realistic look; Low keeps the light one. */
-export const RICH = (() => { let q = new URLSearchParams(location.search).get('q'); if (!q) try { q = JSON.parse(localStorage.getItem('lakad-bohol'))?.set?.q; } catch {} return (q || (matchMedia('(pointer:coarse)').matches ? 'low' : 'high')) !== 'low'; })();
+/** Phones get a level that fits their graphics chip; anyone can still pick another in Settings. */
+export const QUALITY = (() => {
+  const q = new URLSearchParams(location.search).get('q'); if (q) return q; let s = {}; try { s = JSON.parse(localStorage.getItem('lakad-bohol'))?.set || {}; } catch {} const phone = matchMedia('(pointer:coarse)').matches; if (s.q && (s.qa || !phone)) return s.q; if (!phone) return 'high';
+  let n = ''; try { const g = document.createElement('canvas').getContext('webgl'), e = g.getExtension('WEBGL_debug_renderer_info'); n = g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER) || ''; g.getExtension('WEBGL_lose_context')?.loseContext(); } catch {}
+  const strong = /Apple/.test(n) ? navigator.hardwareConcurrency >= 6 : /Adreno.*\b(6[4-9]\d|7[2-9]\d|8\d\d)\b|Immortalis|Mali-G(7[6-9]|[67]1\d|72\d)|Xclipse/i.test(n); return strong && (navigator.deviceMemory ?? 8) >= 6 ? 'medium' : 'low';
+})();
+export const RICH = QUALITY !== 'low';
 export const U = {
   uWet: { value: 0 }, uWind: { value: 1 }, uFlash: { value: 0 }, uDet: { value: null }, uLeaf: { value: null },
   uTime: { value: 0 }, uHaze: { value: new THREE.Color('#bcd3e2') }, uSunHaze: { value: new THREE.Color('#ffe2b0') }, uSun: { value: new THREE.Vector3(.4, .7, .3) },
