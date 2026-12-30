@@ -21,6 +21,12 @@ const roadMat = dress(new (RICH ? THREE.MeshStandardMaterial : THREE.MeshLambert
 export class Tiles {
   constructor(scene, opt) { this.scene = scene; this.opt = opt; this.map = new Map(); this.has = new Set(W.meta.tiles); this.jobs = []; this.cars = new Cars(scene, this, opt.cars); }
   state(x, z) { const i = Math.floor((x - W.x0) / TS), j = Math.floor((z - W.z0) / TS); if (i < 0 || j < 0 || i > 27 || j > 21 || !this.has.has(i + j * 28)) return 1; const t = this.map.get(i + j * 28); return t?.occ ? 1 : 0; }
+  /** Height of the road you see at x,z, or -1e9 where there is none within reach of y. */
+  road(x, z, y) {
+    let m = -1e9; const i = Math.floor((x - W.x0) / TS), j = Math.floor((z - W.z0) / TS), t = this.map.get(i + j * 28); if (!t?.rs) return m; const X = x - t.x, Z = z - t.z, L = t.rs.get((X >> 4) * 4096 + (Z >> 4)), P = t.P; if (!L) return m;
+    for (const c of L) for (let e = 0; e < 4; e++) { const a = (e < 2 ? c : c + 1) * 3, b = (e & 1 ? c + (e < 2 ? 1 : 2) : c + (e < 2 ? 1 : 2)) * 3, d = (e & 1 ? c + (e < 2 ? 4 : 5) : c + (e < 2 ? 3 : 4)) * 3, q = e & 1 ? (c + (e < 2 ? 3 : 4)) * 3 : a; const ax = P[q], az = P[q + 2], ux = P[b] - ax, uz = P[b + 2] - az, vx = P[d] - ax, vz = P[d + 2] - az, D = ux * vz - uz * vx; if (Math.abs(D) < 1e-6) continue; const px = X - ax, pz = Z - az, s = (px * vz - pz * vx) / D, r = (ux * pz - uz * px) / D; if (s < -.01 || r < -.01 || s + r > 1.01) continue; const h = P[q + 1] + (P[b + 1] - P[q + 1]) * s + (P[d + 1] - P[q + 1]) * r; if (h > m && h <= y + .75) m = h; }
+    return m;
+  }
   busy(x, z) { const i = Math.floor((x - W.x0) / TS), j = Math.floor((z - W.z0) / TS), t = this.map.get(i + j * 28); if (!t?.occ) return false; return t.occ[Math.floor((z - W.z0 - j * TS) / 8) * 512 + Math.floor((x - W.x0 - i * TS) / 8)]; }
   update(p, budget) {
     const R = this.opt.town; for (let i = Math.floor((p.x - R - W.x0) / TS); i <= Math.floor((p.x + R - W.x0) / TS); i++) for (let j = Math.floor((p.z - R - W.z0) / TS); j <= Math.floor((p.z + R - W.z0) / TS); j++) {
@@ -48,7 +54,7 @@ export class Tiles {
     }
     t.signs.put((g, m) => this.put(t, g, 0, 0, m)); t.signs = t.near = null; yield;
     // roads
-    const P = [], N = [], D = [], I = [], g2 = new Geo(); let v = 0, cnt = 0;
+    const P = [], N = [], D = [], I = [], g2 = new Geo(), rs = t.rs = new Map(); let v = 0, cnt = 0; t.P = P;
     for (const r of raw) {
       const w = RW[r.c] / 2, q = [], pts = r.p; for (let k = 0; k < pts.length - 1; k++) { const [a, b] = pts[k], [c, d] = pts[k + 1], l = Math.hypot(c - a, d - b), n = Math.max(1, Math.round(l / 7)); for (let s = 0; s < n; s++) q.push([a + (c - a) * s / n, b + (d - b) * s / n]); } q.push(pts[pts.length - 1]);
       const n = q.length, y = new Float32Array(n), wet = new Uint8Array(n); let any = false;
@@ -58,7 +64,7 @@ export class Tiles {
       for (let k = 0; k < n; k++) {
         const a = q[Math.max(0, k - 1)], b = q[Math.min(n - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l, X = q[k][0], Z = q[k][1]; if (k) run += Math.hypot(X - q[k - 1][0], Z - q[k - 1][1]);
         for (const e of [-1, 0, 1]) { const x = X + nx * w * e, z = Z + nz * w * e, gy = Math.max(e ? ground(t.x + x, t.z + z) : y[k], y[k] - (any && y[k] > ground(t.x + X, t.z + Z) + .3 ? 0 : 9)); P.push(x, gy + (r.c > 4 ? .1 : .16), z); N.push(0, 1, 0); D.push(e, run, r.c); }
-        if (k) { const c = v - 3; I.push(c, c + 1, v, c + 1, v + 1, v, c + 1, c + 2, v + 1, c + 2, v + 2, v + 1);
+        if (k) { const c = v - 3, p0 = q[k - 1]; for (let i = Math.min(X, p0[0]) - w >> 4; i <= Math.max(X, p0[0]) + w >> 4; i++) for (let j = Math.min(Z, p0[1]) - w >> 4; j <= Math.max(Z, p0[1]) + w >> 4; j++) { const h = i * 4096 + j; let L = rs.get(h); if (!L) rs.set(h, L = []); L.push(c); } I.push(c, c + 1, v, c + 1, v + 1, v, c + 1, c + 2, v + 1, c + 2, v + 2, v + 1);
           if (wet[k] || wet[k - 1]) { const p = q[k - 1], h0 = y[k - 1] + .16, h1 = y[k] + .16, L = Math.hypot(X - p[0], Z - p[1]), an = Math.atan2(Z - p[1], X - p[0]); t.box.push(addBox({ x: t.x + (X + p[0]) / 2, z: t.z + (Z + p[1]) / 2, hw: L / 2 + .3, hl: w + .3, a: an, y0: Math.min(h0, h1) - .8, y1: (h0 + h1) / 2, slope: (h1 - h0) / L }));
             for (const e of [-1, 1]) { const A = [p[0] + nx * w * e, 0, p[1] + nz * w * e], E = [X + nx * w * e, 0, Z + nz * w * e], pt = (Q, h) => [Q[0], h, Q[2]]; const f = [pt(A, h0 - .9), pt(E, h1 - .9), pt(E, h1 + (r.c < 5 ? .75 : 0)), pt(A, h0 + (r.c < 5 ? .75 : 0))]; g2.quad(...f, '#c9c4b6'); g2.quad(f[1], f[0], f[3], f[2], '#c9c4b6'); }
             if (k % 3 === 0) g2.box(X, h1 - 7, Z, 1, 6.3, w * 1.6, '#a9a598', { r: an }); } }
@@ -68,9 +74,12 @@ export class Tiles {
       if (r.c < 3) for (let k = 3; k < n; k += 6) if (!wet[k]) { const a = q[k - 1], b = q[k], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = b[0] - (b[1] - a[1]) / l * (w + 1.6), z = b[1] + (b[0] - a[0]) / l * (w + 1.6), h = ground(t.x + x, t.z + z); g2.cyl(x, h - .3, z, .16, .11, 8.6, '#9a958a', 5); g2.box(x, h + 7.6, z, 1.7, .12, .12, '#6f665a', { r: Math.atan2(b[0] - a[0], -(b[1] - a[1])) }); }
     }
     if (v) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('rd', new THREE.Float32BufferAttribute(D, 3)); g.setIndex(I); const m = this.put(t, g, 0, 0, roadMat); m.castShadow = false; m.renderOrder = -1; }
+    t.stalls = []; for (const r of raw) if (r.c < 4 && t.stalls.length < 34) for (let k = 2; k < r.p.length - 1; k += 1) {
+      const [a, b] = r.p[k - 1], [c, d] = r.p[k], l = Math.hypot(c - a, d - b); if (l < 6) continue; const hs = Math.imul((a * 8 | 0) * 73 + (b * 8 | 0) * 911, 2654435761) >>> 0; if (hs % 100 > 26) continue; const e = hs & 256 ? 1 : -1, nx = -(d - b) / l * e, nz = (c - a) / l * e, o = RW[r.c] / 2 + 2.1, x = (a + c) / 2 + nx * o, z = (b + d) / 2 + nz * o; let ok = true, homes = 0; for (let i = 0; i < nb && ok; i++) { const D = Math.hypot(B[0][i] / 8 - x, B[1][i] / 8 - z); if (D < Math.hypot(B[2][i], B[3][i]) / 20 + 1.7) ok = false; else if (D < 60) homes++; } if (!ok || homes < 6 || t.stalls.some(s => Math.hypot(s.x - t.x - x, s.z - t.z - z) < 38)) continue; const X = t.x + x, Z = t.z + z, y = ground(X, Z); if (y < .8 || waterLevel(X, Z) > y - .3 || Math.abs(ground(X + 1.2, Z) - ground(X - 1.2, Z)) > .35 || Math.abs(ground(X, Z + 1.2) - ground(X, Z - 1.2)) > .35 || this.road(X, Z, y + 1) > -1e8) continue; t.stalls.push({ x: X, y, z: Z, a: Math.atan2(-nx, -nz), k: (hs >>> 10) % 8 }); }
     if (g2.v) this.put(t, g2.make(), 0, 0, solid); t.ready = true;
   }
-  put(t, g, x, z, mat) { g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.position.set(t.x + x, 0, t.z + z); m.castShadow = m.receiveShadow = true; m.updateMatrixWorld(); m.matrixAutoUpdate = false; t.group.add(m); return m; }
+  put(t, g, x, z, mat) { g.computeBoundingSphere(); if (RICH) for (const a of [...Object.values(g.attributes), g.index]) a.onUpload(function () { this.array = null; }); // the graphics card has its own copy now
+    const m = new THREE.Mesh(g, mat); m.position.set(t.x + x, 0, t.z + z); m.castShadow = m.receiveShadow = true; m.updateMatrixWorld(); m.matrixAutoUpdate = false; t.group.add(m); return m; }
   /** The small things that make a house look lived in. */
   trim(g, F, wide, w, l, top, rise, s, R) {
     const e = w / 2 + .56, o = l / 2 + .6, y = top - .05; for (const m of [1, -1]) { const a = [-m * e, y - .16, m * (o + .02)], b = [m * e, y - .16, m * (o + .02)]; g.quad(a, b, [b[0], y + .05, b[2]], [a[0], y + .05, a[2]], '#ddd8cb'); }
@@ -78,6 +87,14 @@ export class Tiles {
     if (R(3) > .66) { const [X, Z] = F(wide * .3, .22); g.box(X, 1.9, Z, .75, .5, .75, '#dcdedd'); }
     if (R(4) > .4) for (let q = 0; q < 3; q++) { const [X, Z] = F(-wide * .1 + q * .55 - .5, .7); g.cyl(X, -.1, Z, .13, .18, .38, '#a5512f', 6); g.ball(X, .5, Z, .26, .3, .26, q & 1 ? '#3f6b2a' : '#5a7f35', 6, .2); }
     if (R(1) < .3 && wide > 6) { const [X, Z] = F(0, 1.1), [A, C] = F(1, 1.1), a = Math.atan2(C - Z, A - X); g.box(X, -.35, Z, 2.2, .4, 1.8, '#a8a398', { r: a }); }
+  }
+  /** Boards under the eaves, a gutter with its downpipe, front steps, and a fence with a gate. */
+  extra(g, F, wide, w, l, top, rise, s, R, gap, wc) {
+    const fc = '#efe9da', ex = w / 2 + .56, ez = l / 2 + .6, yy = top - .1; for (const q of [-1, 1]) { g.bar([-ex, yy, q * ez], [ex, yy, q * ez], .055, '#d6d9d8', 6); g.bar([ex * q, yy + .02, ez], [ex * q, yy + rise, 0], .05, fc, 4); g.bar([ex * q, yy + .02, -ez], [ex * q, yy + rise, 0], .05, fc, 4); } g.bar([w / 2 + .03, yy, ez], [w / 2 + .07, yy - .5, l / 2 + .07], .035, '#d6d9d8', 5); g.bar([w / 2 + .07, yy - .5, l / 2 + .07], [w / 2 + .07, -.2, l / 2 + .07], .035, '#d6d9d8', 5);
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) g.box(a * (w / 2 - .02), -.1, b * (l / 2 - .02), .17, top + .1, .17, fc);
+    if (gap > 4 && gap < 26 && wide > 5 && R(5) > .35) { const d = Math.min(gap - 2.6, 4.2), n = Math.max(3, Math.round(wide / 1.5)), hw = wide / 2 + .8, kind = (s >>> 9) % 3, gate = (s >>> 11) % (n - 1), P = (u, v) => F(u, v), c = ['#efe9da', '#7a5a3c', '#cfd3d3'][kind], low = kind === 1 ? .1 : .55; for (let q = 0; q < n; q++) { const a = P(-hw + q * 2 * hw / n, d), b = P(-hw + (q + 1) * 2 * hw / n, d), ang = Math.atan2(b[1] - a[1], b[0] - a[0]), L = Math.hypot(b[0] - a[0], b[1] - a[1]), mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2; g.box(a[0], -.9, a[1], .18, 2.05, .18, c, { r: ang }); if (q === n - 1) g.box(b[0], -.9, b[1], .18, 2.05, .18, c, { r: ang }); if (q === gate) continue; g.box(mx, -.9, mz, L, .9 + low, .1, kind === 1 ? c : wc, { r: ang }); for (const y of [.62, 1.0]) g.box(mx, y, mz, L, .05, .04, kind === 2 ? '#33383b' : c, { r: ang }); for (let e = 1; e < 5; e++) g.box(a[0] + (b[0] - a[0]) * e / 5, low - .02, a[1] + (b[1] - a[1]) * e / 5, kind === 1 ? .16 : .035, 1.05 - low, .035, kind === 2 ? '#33383b' : c, { r: ang }); }
+      if (R(3) > .4) { const p = P(hw * .55, d - 1.2); g.cyl(p[0], -.5, p[1], .1, .07, 1.9, '#6d4c33', 6); g.ball(p[0], 2.0, p[1], .95, .8, .95, '#4d7a34', 8, .22); g.ball(p[0] + .4, 2.35, p[1], .5, .42, .5, (s >>> 13) % 2 ? '#d8507a' : '#5d8a3c', 7, .25); } }
+    const e = F(wide * .02, .34), e2 = F(wide * .02 + 1, .34), an = Math.atan2(e2[1] - e[1], e2[0] - e[0]); g.box(e[0], -.7, e[1], 1.7, .62, .7, '#b3ada0', { r: an });
   }
   house(t, g, B, i, cx, cz) {
     const x = B[0][i] / 8, z = B[1][i] / 8, w = Math.max(2.5, B[2][i] / 10), l = Math.max(2.5, B[3][i] / 10), a = B[4][i] / 10000, lev = B[5][i], k = B[6][i], X = t.x + x, Z = t.z + z;
@@ -95,11 +112,11 @@ export class Tiles {
     else if (k === 2) { const f = Math.max(1, lev); top = f * 3.3; g.box(0, 0, 0, w, top, l, '#eee3c4', { k: 3, nv: f, cw: 3 }); rise = Math.min(3.2, l * .3); g.roof(0, top, 0, w + 1.6, rise, l + 2, ['#3f7050', '#8c3b2c', '#3f7050'][s % 3], { hip: Math.min(l * .4, w * .3), under: '#d9d0b6' }); }
     else if (k === 1 || lev > 2) { const f = Math.max(1, lev); top = f * 3.2; g.box(0, 0, 0, w, top, l, wc, { k: 2, nv: f, cw: 3.2 }); if (f > 1 || R(1) > .5) { g.box(0, top, 0, w, .7, l, wc, { top: '#a7a398' }); top += .7; } else { rise = l * .2; g.roof(0, top, 0, w + .8, rise, l + .8, rc, { wall: wc }); } }
     else { const f = lev, nipa = f === 1 && w * l < 55 && R(3) > .72; top = f * fh; const c = nipa ? '#a5865a' : R(4) > .7 ? '#a8a398' : wc; if (nipa) { g.box(0, .0, 0, w, top, l, c, { k: 1, nv: 1 }); rise = l * .5; g.roof(0, top - .3, 0, w + 1.2, rise, l + 1.3, '#8d7448', { k: 6, hip: l * .2 }); } else { g.box(0, 0, 0, w, top, l, c, { k: 1, nv: f }); rise = l * (.2 + R(2) * .16); const hip = R(5) > .55 && w > l * 1.05 ? l * .45 : 0; g.roof(0, top - .05, 0, w + 1.1, rise, l + 1.2, rc, { wall: c, hip, under: '#8b8375' }); if (w * l > 60 && R(1) > .4) { g.box(w * .1, 0, l / 2 + 1, .16, 2.4, .16, '#d8d2c2'); g.box(-w * .3, 0, l / 2 + 1, .16, 2.4, .16, '#d8d2c2'); g.quad([-w * .4, 2.35, l / 2 + 1.5], [w * .2, 2.35, l / 2 + 1.5], [w * .2, 2.7, l / 2 - .02], [-w * .4, 2.7, l / 2 - .02], rc, 12, w * .6, 1); g.quad([w * .2, 2.33, l / 2 + 1.5], [-w * .4, 2.33, l / 2 + 1.5], [-w * .4, 2.68, l / 2 - .02], [w * .2, 2.68, l / 2 - .02], '#8b8375'); } } }
-    if (!isMall && k !== 5 && k !== 3 && k !== 2) { const tall = top > 4.2 || k === 1; if (shop || k === 1 && wide > 3.5 || k === 0 && w * l < 260 && gap < 15 && wide > 4 && R(2) > .8 && F0) shopfront(g, t.signs, F, wide, top, s >>> 6, shop?.[2], tall && !(k === 0 && lev < 2), shop?.[3]); else if (RICH && k === 0 && w * l < 400) this.trim(g, F, wide, w, l, top, rise, s, R); }
+    if (!isMall && k !== 5 && k !== 3 && k !== 2) { const tall = top > 4.2 || k === 1; if (shop || k === 1 && wide > 3.5 || k === 0 && w * l < 260 && gap < 15 && wide > 4 && R(2) > .8 && F0) shopfront(g, t.signs, F, wide, top, s >>> 6, shop?.[2], tall && !(k === 0 && lev < 2), shop?.[3]); else if (RICH && k === 0 && w * l < 400) { this.trim(g, F, wide, w, l, top, rise, s, R); if (!(lev === 1 && w * l < 55 && R(3) > .72)) this.extra(g, F, wide, w, l, top, rise, s, R, rd > 1e8 ? 99 : gap, wc); } }
     t.box.push(addBox({ x: X, z: Z, hw: w / 2, hl: l / 2, a, y0: k === 5 ? y + top : lo - 1, y1: y + top, rise }));
   }
 }
-export function person(g, x, y, z, shirt, sit = true) { g.box(x, y, z, .36, .52, .22, shirt); g.ball(x, y + .68, z, .11, .14, .12, '#6d4529', 8); g.ball(x, y + .73, z - .01, .125, .12, .13, '#17110f', 8); if (sit) for (const s of [-1, 1]) { g.bar([x + s * .1, y + .05, z], [x + s * .14, y - .02, z + .42], .07, '#2c3550', 5); g.bar([x + s * .14, y - .02, z + .42], [x + s * .14, y - .45, z + .36], .05, '#6d4529', 5); g.bar([x + s * .2, y + .45, z], [x + s * .24, y + .22, z + .5], .04, '#6d4529', 5); } else for (const s of [-1, 1]) { g.bar([x + s * .09, y + .02, z], [x + s * .1, y - .8, z], .075, '#2c3550', 6, .05); g.bar([x + s * .21, y + .46, z], [x + s * .26, y - .05, z + .04], .045, '#6d4529', 5); } }
+export { person } from './models.js';
 class Cars {
   constructor(scene, tiles, n) {
     this.tiles = tiles; this.K = ['tricycle', 'motor', 'jeepney', 'car', 'van', 'tricycle', 'bus', 'motor', 'car']; this.sp = { van: 12, tricycle: 7, motor: 12, jeepney: 10, car: 13, bus: 12 }; this.m = {}; const pal = ['#c8382c', '#e0a526', '#2f7f93', '#6b3f8f', '#e9e4d6', '#2f6b46', '#2d4a86', '#b9bcc0'];
@@ -128,5 +145,5 @@ class Cars {
   }
 }
 // white paint takes the vehicle's own colour
-export const solidTint = dress(RICH ? new THREE.MeshStandardMaterial({ roughness: .8, metalness: 0, envMapIntensity: 1.5 }) : new THREE.MeshLambertMaterial(), s => s.replace('#include <common>', '#include <common>\nattribute vec4 tint; varying vec3 vT; varying float vK;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvK=tint.a*255.; vT=tint.rgb*tint.rgb;\n#ifdef USE_INSTANCING_COLOR\n if(min(tint.r,min(tint.g,tint.b))>.99) vT=instanceColor.rgb;\n#endif'),
-  s => s.replace('#include <common>', '#include <common>\nvarying vec3 vT; varying float vK;').replace('#include <color_fragment>', 'diffuseColor.rgb=vT;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vK>22.5?.05:vK>21.5?.75:vK>20.5?.26:vK>19.5?.16:roughness;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vK>19.5&&vK<20.5?.9:0.;'));
+export const solidTint = dress(RICH ? new THREE.MeshStandardMaterial({ roughness: .8, metalness: 0, envMapIntensity: 1.5 }) : new THREE.MeshLambertMaterial(), s => s.replace('#include <common>', '#include <common>\nattribute vec4 tint; varying vec3 vT; varying float vK;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvK=tint.a*255.; vT=tint.rgb*tint.rgb;\n#ifdef USE_INSTANCING_COLOR\n if(vK>29.5&&vK<30.5) vT*=instanceColor.rgb; else if(min(tint.r,min(tint.g,tint.b))>.99) vT=instanceColor.rgb;\n#endif'),
+  s => s.replace('#include <common>', '#include <common>\nvarying vec3 vT; varying float vK;').replace('#include <color_fragment>', 'diffuseColor.rgb=vT;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vK>23.5?roughness:vK>22.5?.05:vK>21.5?.75:vK>20.5?.26:vK>19.5?.16:roughness;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vK>19.5&&vK<20.5?.9:0.;'));

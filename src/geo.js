@@ -5,17 +5,31 @@ const Mat = o => RICH ? new THREE.MeshStandardMaterial({ roughness: .92, metalne
 
 const cc = {}, tmp = new THREE.Color();
 export const col = c => Array.isArray(c) ? c : cc[c] ||= (tmp.set(c), [tmp.r, tmp.g, tmp.b].map(v => Math.round(Math.sqrt(v) * 255))); // stored as sqrt, squared in the shader
+/** A typed array that grows, so a whole town can be built without filling the memory. */
+class Buf {
+  constructor(T, n = 256) { this.T = T; this.a = new T(n); this.length = 0; }
+  push(...v) { let L = this.length; if (L + v.length > this.a.length) this.room(v.length); for (let i = 0; i < v.length; i++) this.a[L++] = v[i]; this.length = L; }
+  room(k) { const b = new this.T(Math.max(this.a.length * 2, this.length + k)); b.set(this.a); this.a = b; }
+  add(b, o = 0) { const k = b.length; if (this.length + k > this.a.length) this.room(k); for (let i = 0; i < k; i++) this.a[this.length + i] = b.a[i] + o; this.length += k; }
+  done(T = this.T) { const r = new T(this.length); r.set(this.a.subarray(0, this.length)); return r; }
+}
 export class Geo {
-  constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.i = []; this.v = 0; this.at(0, 0, 0, 0); }
+  constructor() { this.p = new Buf(Float32Array); this.n = new Buf(Int8Array); this.c = new Buf(Uint8Array); this.u = new Buf(Float32Array); this.i = new Buf(Uint32Array); this.v = 0; this.at(0, 0, 0, 0); }
   at(x, y, z, a = 0) { this.ox = x; this.oy = y; this.oz = z; this.ca = Math.cos(a); this.sa = Math.sin(a); this.ang = a; return this; }
-  vert(x, y, z, nx, ny, nz, c, k, u, v) {
-    if (this.gloss && !k) { const a = Math.min(...c), b = Math.max(...c); k = b - a < 16 && a > 180 && b < 250 ? 20 : b < 75 ? 22 : 21; } // chrome, rubber, paint
-    const { ca, sa } = this; this.p.push(this.ox + x * ca - z * sa, this.oy + y, this.oz + x * sa + z * ca); this.n.push((nx * ca - nz * sa) * 127, ny * 127, (nx * sa + nz * ca) * 127, 0); this.c.push(c[0], c[1], c[2], k); this.u.push(u, v); return this.v++;
+  vert(x, y, z, nx, ny, nz, c, k, u, v) { // writes straight into the arrays: this runs millions of times while a town is built
+    const r = c[0], g = c[1], b = c[2]; if (this.gloss && !k) { const lo = Math.min(r, g, b), hi = Math.max(r, g, b); k = hi - lo < 16 && lo > 180 && hi < 250 ? 20 : hi < 75 ? 22 : 21; } // chrome, rubber, paint
+    const { ca, sa, p, n, c: q, u: w } = this; let o = p.length; if (o + 3 > p.a.length) p.room(3); p.a[o] = this.ox + x * ca - z * sa; p.a[o + 1] = this.oy + y; p.a[o + 2] = this.oz + x * sa + z * ca; p.length = o + 3;
+    o = n.length; if (o + 4 > n.a.length) n.room(4); n.a[o] = (nx * ca - nz * sa) * 127; n.a[o + 1] = ny * 127; n.a[o + 2] = (nx * sa + nz * ca) * 127; n.a[o + 3] = 0; n.length = o + 4;
+    o = q.length; if (o + 4 > q.a.length) q.room(4); q.a[o] = r; q.a[o + 1] = g; q.a[o + 2] = b; q.a[o + 3] = k; q.length = o + 4;
+    o = w.length; if (o + 2 > w.a.length) w.room(2); w.a[o] = u; w.a[o + 1] = v; w.length = o + 2; return this.v++;
   }
   quad(a, b, c, d, color, k = 0, us = 1, vs = 1) { // corners counter-clockwise seen from outside
-    const C = col(color), x1 = b[0] - a[0], y1 = b[1] - a[1], z1 = b[2] - a[2], x2 = d[0] - a[0], y2 = d[1] - a[1], z2 = d[2] - a[2]; let nx = y1 * z2 - z1 * y2, ny = z1 * x2 - x1 * z2, nz = x1 * y2 - y1 * x2; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
-    const i = this.vert(...a, nx, ny, nz, C, k, 0, 0); this.vert(...b, nx, ny, nz, C, k, us, 0); this.vert(...c, nx, ny, nz, C, k, us, vs); this.vert(...d, nx, ny, nz, C, k, 0, vs); this.i.push(i, i + 1, i + 2, i, i + 2, i + 3); return this;
+    const C = col(color), x1 = b[0] - a[0], y1 = b[1] - a[1], z1 = b[2] - a[2], x2 = d[0] - a[0], y2 = d[1] - a[1], z2 = d[2] - a[2]; let nx = y1 * z2 - z1 * y2, ny = z1 * x2 - x1 * z2, nz = x1 * y2 - y1 * x2; const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; nx /= l; ny /= l; nz /= l;
+    const i = this.vert(a[0], a[1], a[2], nx, ny, nz, C, k, 0, 0); this.vert(b[0], b[1], b[2], nx, ny, nz, C, k, us, 0); this.vert(c[0], c[1], c[2], nx, ny, nz, C, k, us, vs); this.vert(d[0], d[1], d[2], nx, ny, nz, C, k, 0, vs);
+    const q = this.i, o = q.length; if (o + 6 > q.a.length) q.room(6); q.a[o] = q.a[o + 3] = i; q.a[o + 1] = i + 1; q.a[o + 2] = q.a[o + 4] = i + 2; q.a[o + 5] = i + 3; q.length = o + 6; return this;
   }
+  /** Adds another mesh to this one. */
+  join(f) { const o = this.v; for (const k of ['p', 'n', 'c', 'u']) this[k].add(f[k]); this.i.add(f.i, o); this.v += f.v; return this; }
   tri(a, b, c, color, k = 0) { return this.quad(a, b, c, c, color, k); }
   /** box standing on y; k marks walls that get windows, with nu cells and nv floors */
   box(x, y, z, sx, sy, sz, color, o = {}) {
@@ -48,7 +62,7 @@ export class Geo {
     for (let i = 0; i < n; i++) { const q = s + i * 2; this.i.push(q, q + 2, q + 3, q, q + 3, q + 1); } return this;
   }
   make() {
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(this.n), 4, true)); g.setAttribute('tint', new THREE.BufferAttribute(new Uint8Array(this.c), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.u), 2)); g.setIndex(this.v > 65535 ? new THREE.BufferAttribute(new Uint32Array(this.i), 1) : new THREE.BufferAttribute(new Uint16Array(this.i), 1)); g.computeBoundingSphere(); return g;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p.done(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.n.done(), 4, true)); g.setAttribute('tint', new THREE.BufferAttribute(this.c.done(), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(this.u.done(), 2)); g.setIndex(this.v > 65535 ? new THREE.BufferAttribute(this.i.done(), 1) : new THREE.BufferAttribute(this.i.done(Uint16Array), 1)); g.computeBoundingSphere(); return g;
   }
 }
 // kinds: 0 plain, 1 house wall, 2 shop/office wall, 3 school wall, 4 warehouse wall, 5 coral stone, 6 nipa thatch, 7 capiz/church window wall, 12 corrugated roof, 9 glow
@@ -63,13 +77,13 @@ const F = s => s.replace('#include <common>', '#include <common>\nvarying vec4 v
   else if(k<2.5){ float g=step(vQ.y,1.); win=mix(bx(f.x,.16,.84,fw.x)*bx(f.y,.3,.8,fw.y),bx(f.x,.07,.93,fw.x)*bx(f.y,-.1,.74,fw.y),g); c=mix(c,vec3(.75,.74,.70),bx(f.y,.93,1.1,fw.y)*fade*.7); c=mix(c,mix(vec3(.05,.08,.1),vec3(.12,.13,.13),g*step(.5,h)),win*fade); glow=vec3(1.,.8,.5)*win*step(.35,h); }
   else if(k<3.5){ win=bx(f.x,.12,.88,fw.x)*bx(f.y,.38,.8,fw.y); float j=smoothstep(.4,.5,abs(fract(vQ.y*14.)-.5)); c=mix(c,mix(vec3(.10,.13,.14),vec3(.35,.42,.42),j*cl),win*fade); c=mix(c,vec3(.10,.28,.13),bx(f.y,-.1,.14,fw.y)*fade); }
   else { c*=.9+.1*sin(vQ.x*60.)*cl; win=bx(f.x,.3,.7,fw.x)*bx(f.y,-.1,.6,fw.y)*step(.86,h); c=mix(c,c*.4,win*fade); }
-  c*=mix(.72,1.,smoothstep(0.,.12,vQ.y)); gW=win*fade*(k<3.5?1.:0.); ${RICH ? 'float ds=texture2D(uNoise,vec2((vFogW.x+vFogW.z)*.9,vFogW.y*.07)).g; c*=1.-.34*smoothstep(.48,.8,ds)*cl*(1.-gW); c=mix(c,c*vec3(.86,.83,.78),nz.r*.8);' : ''} gB=nz.g*.02*cl*(1.-gW)+fr*fade*.03; }
+  c*=mix(.72,1.,smoothstep(0.,.12,vQ.y)); gW=win*fade*(k<3.5?1.:0.); ${RICH ? 'float ds=texture2D(uNoise,vec2((vFogW.x+vFogW.z)*.9,vFogW.y*.07)).g; c*=1.-.12*smoothstep(.52,.8,ds)*cl*(1.-gW); c=mix(c,c*vec3(.86,.83,.78),nz.r*.8);' : ''} gB=nz.g*.02*cl*(1.-gW)+fr*fade*.03; }
  else if(k>4.5&&k<5.5||k>6.5&&k<7.5){ vec2 b=vec2(vFogW.x+vFogW.z,vFogW.y)/vec2(1.1,.55); b.x+=.5*mod(floor(b.y),2.); vec2 f=min(fract(b),1.-fract(b)); float h=fract(sin(dot(floor(b),vec2(41.3,289.1)))*4375.5); float mo=1.-smoothstep(.02,.09,min(f.x*2.,f.y)); vec4 st=texture2D(uNoise,vec2(vFogW.x+vFogW.z,vFogW.y*.35)/21.); c*=mix(1.,(.86+.26*h)*(1.-.35*mo),cl); c*=.72+.5*st.r; c=mix(c,c*vec3(.42,.46,.40),smoothstep(.55,.78,st.g)*.7);
   if(k>6.){ vec2 q=(fract(vQ)-.5)*vec2(1.,1.); float ar=min(smoothstep(.17,.16,abs(q.x)),max(step(q.y,.12)*step(-.28,q.y),smoothstep(.17,.16,length(q-vec2(0.,.12))))); c=mix(c,vec3(.06,.07,.08),ar); glow=vec3(1.,.7,.3)*ar*.6; } }
  else if(k>5.5&&k<6.5){ c*=.72+.5*texture2D(uNoise,vec2((vFogW.x+vFogW.z)*1.3,vFogW.y*.5)/2.).a*cl+.2; }
  else if(k>11.5){ float w=vQ.x*4., af=1.-smoothstep(.12,.42,fwidth(w)); c*=1.+.16*sin(w*6.283)*af; gB=.022*sin(w*6.283)*af; float sh=fract(vQ.y/1.9); c*=1.-.22*(1.-smoothstep(.01,.03+fwidth(vQ.y),sh))*cl; c*=.86+.28*texture2D(uNoise,vec2(floor(vQ.x/.8)*.137,floor(vQ.y/1.9)*.31)).g; vec4 ru=texture2D(uNoise,vFogW.xz/31.); c=mix(c,vec3(.21,.095,.05),smoothstep(.56,.8,ru.g)*.6); }
  else if(k>8.5&&k<9.5){ glow=c*2.; }
- ${RICH ? 'float gl0=dot(c,vec3(.3,.59,.11)); c=mix(vec3(gl0),c,.82);' : ''} diffuseColor.rgb=c;`)
+ ${RICH ? 'float gl0=dot(c,vec3(.3,.59,.11)); c=mix(vec3(gl0),c,.94);' : ''} diffuseColor.rgb=c;`)
   .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(roughness,.07,gW); if(vT.a>11.5&&vT.a<12.5) roughnessFactor=.62;').replace('#include <normal_fragment_maps>', RICH ? 'normal=bump(normal,gB);' : '').replace('void main() {', (RICH ? BUMP : '') + 'void main() {')
   .replace('#include <opaque_fragment>', 'outgoingLight+=glow*(k>8.5&&k<9.5?1.:uNight*.75);\n#include <opaque_fragment>');
 export const solid = dress(Mat(), V, F);

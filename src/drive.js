@@ -1,6 +1,6 @@
 // The jeepney and the motorcycle: their models, how they drive, and where they wait for you.
 import * as THREE from 'three';
-import { traffic } from './cars.js';
+import { traffic, loft, slice, flat, arch } from './cars.js';
 import { ground, waterLevel, dress } from './world.js';
 import { Geo, addBox, dropBoxes, pushOut } from './geo.js';
 import { solidTint, person } from './tiles.js';
@@ -25,9 +25,12 @@ function sign(text, w, h, bg, fg) { const c = document.createElement('canvas'); 
 function jeepney(R = '#c22f24') {
   const g = Object.assign(new Geo(), { gloss: 1 }), Y = '#f0b22d', B = '#1f5f86';
   g.box(0, .48, -.15, 1.6, .16, 4.9, DK); g.box(0, .62, -.72, 1.9, .06, 3.75, '#5a5d61');
-  g.box(0, .64, 1.86, 1.2, .56, 1.4, R, { taper: .94 }); g.box(0, 1.17, 1.9, .16, .05, 1.3, Y); g.box(0, .6, 2.58, 1.12, .58, .08, CH); for (let i = -4; i <= 4; i++) g.box(i * .115, .66, 2.63, .035, .46, .02, '#3a3e42'); // hood and grille
-  for (const s of [-1, 1]) { g.box(s * .8, .86, 1.9, .42, .08, 1.2, Y); g.box(s * .8, .6, 1.32, .42, .3, .1, Y); g.ball(s * .74, 1.02, 2.5, .15, .15, .1, CH, 10); g.ball(s * .74, 1.02, 2.56, .115, .115, .07, '#fff7dc', 10); g.ball(s * .74, .76, 2.58, .06, .06, .05, '#ff9d2e', 8); }
-  g.box(0, .42, 2.82, 1.95, .17, .13, CH); for (const s of [-1, 1]) g.box(s * .5, .36, 2.9, .09, .32, .06, CH);
+  loft(g, [slice(1.02, .80, .6, 1.3, .2), slice(1.3, .74, .6, 1.29, .22), slice(1.8, .67, .6, 1.24, .24), slice(2.3, .6, .6, 1.17, .22), slice(2.52, .57, .6, 1.12, .18)], () => R); g.bar([0, 1.305, 1.1], [0, 1.15, 2.5], .028, CH, 8); // hood
+  loft(g, [slice(2.5, .64, .54, 1.19, .16), slice(2.56, .65, .53, 1.2, .16), slice(2.62, .62, .55, 1.17, .16)], () => [CH, 20]); g.box(0, .64, 2.6, 1.0, .46, .04, '#101214'); for (let i = -5; i <= 5; i++) g.box(i * .092, .64, 2.615, .026, .46, .035, CH); g.box(0, .86, 2.63, 1.0, .03, .03, CH); g.box(0, 1.09, 2.63, .5, .07, .02, Y);
+  for (const s of [-1, 1]) for (let i = 0; i < 6; i++) g.box(s * (.735 - i * .012), .86, 1.36 + i * .13, .012, .2, .05, '#14161a'); // louvres
+  for (const s of [-1, 1]) { arch(g, s * .82, .42, 1.9, .5, .44, .05, Y, .0, 3.0); arch(g, s * .82, .42, 1.9, .55, .46, .018, CH, .05, 2.95, 20); arch(g, s * .9, .42, -1.6, .49, .24, .05, Y, .05, 3.09); g.box(s * .82, .42, 1.02, .4, .06, .8, Y); g.box(s * .82, .485, 1.02, .36, .012, .74, '#26282b');
+    g.bar([s * .72, 1.0, 2.36], [s * .72, 1.0, 2.6], .13, CH, 16, .155); g.bar([s * .72, 1.0, 2.6], [s * .72, 1.0, 2.625], .155, CH, 16, .14); g.ball(s * .72, 1.0, 2.6, .128, .128, .06, '#f8f5e6', 14); g.bar([s * .72, .74, 2.5], [s * .72, .74, 2.62], .055, CH, 10); g.ball(s * .72, .74, 2.62, .046, .046, .03, '#ff9d2e', 10); }
+  loft(g, [-1.02, -.9, 0, .9, 1.02].map((x, i) => { const z = 2.86 - (i % 4 ? 0 : .12), r = .085; return Array.from({ length: 8 }, (_, q) => [x, .5 + Math.sin(q / 8 * 6.283) * r, z + Math.cos(q / 8 * 6.283) * r * .7]); }), () => [CH, 20]); for (const s of [-1, 1]) g.box(s * .5, .36, 2.9, .09, .32, .06, CH);
   g.bar([0, 1.2, 2.3], [0, 1.36, 2.38], .025, CH); g.ball(0, 1.42, 2.42, .05, .06, .13, CH, 8); g.ball(0, 1.5, 2.52, .035, .05, .07, CH, 8); // small chrome horse
   for (const s of [-1, 1]) { // painted sides with bands and diamonds
     g.box(s * .95, .6, -.72, .06, .74, 3.76, R); g.box(s * .975, .66, -.72, .03, .1, 3.76, Y); g.box(s * .975, 1.22, -.72, .03, .1, 3.76, Y); g.box(s * .975, .8, -.72, .025, .38, 3.5, B);
@@ -38,7 +41,8 @@ function jeepney(R = '#c22f24') {
     g.bar([s * .8, 2.36, .7], [s * .8, 2.36, -2.4], .022, CH, 5); for (const z of [.7, -.8, -2.4]) g.bar([s * .8, 2.2, z], [s * .8, 2.36, z], .02, CH, 5);
   }
   for (const z of [.7, -.1, -.9, -1.7, -2.4]) g.bar([-.8, 2.36, z], [.8, 2.36, z], .018, CH, 5);
-  g.box(0, 2.13, -.7, 2.06, .1, 4.1, Y, { bottom: 1, top: '#e6e2d6' }); g.box(0, 2.1, -.7, 2.1, .05, 4.14, R); g.box(0, 2.14, 1.36, 1.7, .34, .1, R); // roof
+  loft(g, [flat(2.1, 1.05, 1.42, -2.78, .22), flat(2.15, 1.08, 1.47, -2.82, .24), flat(2.2, 1.06, 1.44, -2.8, .24), flat(2.25, .98, 1.3, -2.7, .26), flat(2.275, .8, 1.05, -2.5, .26)], j => j === 0 ? R : j === 1 ? [CH, 20] : j === 'start' ? '#e6e2d6' : Y); g.box(0, 2.14, 1.4, 1.74, .36, .08, R, { taper: .97 }); g.bar([-.86, 2.5, 1.4], [.86, 2.5, 1.4], .02, CH, 6); // roof
+  for (const s of [-1, 1]) { g.bar([s * .9, 1.34, 1.12], [s * .87, 2.12, 1.02], .035, CH, 7); g.bar([s * .62, 1.36, 1.17], [s * .3, 1.75, 1.13], .007, DK, 4); g.bar([s * .62, 2.32, 1.5], [s * .62, 2.32, 1.72], .02, CH, 8, .055); g.bar([s * .28, .5, -2.8], [s * .28, 2.3, -2.8], .017, CH, 6); g.quad(...(s > 0 ? [[.99, .16, -2.12], [.62, .16, -2.12], [.62, .46, -2.12], [.99, .46, -2.12]] : [[-.62, .16, -2.12], [-.99, .16, -2.12], [-.99, .46, -2.12], [-.62, .46, -2.12]]), '#1b1b1e'); } for (let i = 0; i < 6; i++) g.bar([-.28, .7 + i * .28, -2.8], [.28, .7 + i * .28, -2.8], .013, CH, 5); g.bar([0, 1.74, 1.12], [0, 2.1, 1.05], .02, CH, 6); g.box(0, 1.95, 1.02, .26, .07, .03, '#1b1b1e'); g.bar([.95, .4, -.6], [.98, .36, -2.6], .035, CH, 8);
   g.box(0, .92, .4, 1.72, .14, .52, '#7c2f22'); g.box(0, 1.02, .1, 1.72, .52, .09, '#7c2f22'); g.box(0, .64, .4, 1.6, .28, .4, '#474a4e'); g.box(0, 1.08, 1.12, 1.84, .28, .12, '#3b2a22'); g.box(0, 1.34, 1.16, 1.84, .05, .06, CH);
   for (let i = 0; i < 14; i++) { const a = i / 14 * 6.2832, b = (i + 1) / 14 * 6.2832, P = a => [.45 + Math.cos(a) * .19, 1.36 + Math.sin(a) * .16, .88 + Math.sin(a) * .1]; g.bar(P(a), P(b), .016, DK, 5); } g.bar([.45, 1.36, .88], [.45, 1.2, 1.1], .022, DK, 5); g.bar([.27, 1.36, .88], [.63, 1.36, .88], .013, DK, 4);
   g.box(0, .44, -2.72, 1.7, .08, .26, CH); for (let i = 0; i < 7; i++) g.box(-.75 + i * .25, 1.93, 1.17, .1, .12, .02, i % 2 ? Y : B); // step and fringe
@@ -68,8 +72,8 @@ function hoop(r) { const g = new Geo(), P = (a, q) => [0, Math.cos(a) * q, Math.
 const put = (geo, p) => { const m = new THREE.Mesh(geo, solidTint); m.castShadow = m.receiveShadow = true; p.add(m); return m; };
 /** The same models for the traffic, in one piece; white paint takes each vehicle's own colour. */
 function trafficModels(cars) {
-  const moto = () => { const [b, f] = motor('#ffffff', new Geo().at(0, 0, .52)), o = b.v; for (const k of ['p', 'n', 'c', 'u']) b[k].push(...f[k]); b.i.push(...f.i.map(i => i + o)); b.v += f.v; for (const z of [.66, -.62]) wheel(.31, .1, true, b.at(0, .31, z), 10); b.at(0, 0, 0); person(b, 0, .88, -.25, '#3a6ea5'); return b; }; for (const k of ['car', 'van', 'bus', 'tricycle']) cars.m[k].geometry = traffic(k, moto, person);
-  const W = '#ffffff', j = jeepney(W); for (const x of [-.8, .8]) for (const z of [1.9, -1.6]) wheel(.42, .26, false, j.at(x, .42, z), 10); j.at(0, 0, 0); person(j, .45, 1.06, .42, '#e9e4d6'); for (const [x, z, a, c] of [[.6, -.7, Math.PI / 2, '#3a6ea5'], [-.6, -1.3, -Math.PI / 2, '#d9a02c'], [.6, -1.8, Math.PI / 2, '#8a4a9a']]) { j.at(x, 0, z, a); person(j, 0, 1.08, 0, c); }
+  const moto = () => { const [b, f] = motor('#ffffff', new Geo().at(0, 0, .52)); b.join(f); for (const z of [.66, -.62]) wheel(.31, .1, true, b.at(0, .31, z), 10); b.at(0, 0, 0); person(b, 0, .93, -.3, '#3a6ea5', 'ride'); return b; }; for (const k of ['car', 'van', 'bus', 'tricycle']) cars.m[k].geometry = traffic(k, moto, person);
+  const W = '#ffffff', j = jeepney(W); for (const x of [-.8, .8]) for (const z of [1.9, -1.6]) wheel(.42, .26, false, j.at(x, .42, z), 10); j.at(0, 0, 0); person(j, .45, 1.12, .3, '#e9e4d6'); for (const [x, z, a, c] of [[.6, -.7, Math.PI / 2, '#3a6ea5'], [-.6, -1.3, -Math.PI / 2, '#d9a02c'], [.6, -1.8, Math.PI / 2, '#8a4a9a']]) { j.at(x, 0, z, a); person(j, 0, 1.14, -.02, c); }
   for (const [k, g] of [['jeepney', j], ['motor', moto()]]) { cars.m[k].geometry.dispose(); cars.m[k].geometry = g.make(); }
 }
 class Ride {
@@ -121,7 +125,7 @@ export class Drive {
   }
   /** Rests the wheels on the ground. */
   settle(c, dt) {
-    const s = c.s, p = c.pos, S = Math.sin(c.yaw), C = Math.cos(c.yaw), b = s.wb / 2, F = (u, w) => this.h.floor(p.x + C * u + S * w, p.z - S * u + C * w, p.y + .1), f = F(0, b), r = F(0, -b), up = this.road ? .15 : .03, g = (f + r) / 2 + up; let pt = -Math.atan((f - r) / s.wb), rl = c.s.two ? dt ? c.lean : -.13 : Math.atan((F(.8, 0) - F(-.8, 0)) / 1.6) + (c.lean || 0);
+    const s = c.s, p = c.pos, S = Math.sin(c.yaw), C = Math.cos(c.yaw), b = s.wb / 2, F = (u, w) => this.h.floor(p.x + C * u + S * w, p.z - S * u + C * w, p.y + .1), f = F(0, b), r = F(0, -b), up = .02, g = (f + r) / 2 + up; let pt = -Math.atan((f - r) / s.wb), rl = c.s.two ? dt ? c.lean : -.13 : Math.atan((F(.8, 0) - F(-.8, 0)) / 1.6) + (c.lean || 0);
     if (!dt) { p.y = g - up + .08; c.pt = pt; c.rl = rl; c.show(); return; }
     const y0 = p.y, y = p.y + (c.vy - 15 * dt) * dt; if (y > g + .02) { c.vy -= 15 * dt; p.y = y; c.air = (c.air || 0) + dt; pt = c.pt; } else { if (c.air > .35) this.thud = Math.min(1, c.air); c.air = 0; p.y = g - y0 > .4 ? y0 + .4 : g; c.vy = clamp((p.y - y0) / dt, -14, 5); }
     c.slope = -pt; c.pt = damp(c.pt, clamp(pt, -.8, .8), 12, dt); c.rl = damp(c.rl, clamp(rl, -.75, .75), 9, dt);
