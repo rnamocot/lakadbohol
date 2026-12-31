@@ -64,8 +64,10 @@ export function tarsier(g, x, y, z, s = 1, a = 0) {
 const cross = (g, x, y, z, s) => { g.box(x, y, z, .16 * s, 2 * s, .16 * s, '#f3efe4'); g.box(x, y + 1.25 * s, z, 1.1 * s, .16 * s, .16 * s, '#f3efe4'); };
 Geo.prototype.disc = function (x, y, z, r, c, n = 14, flat) { const p = i => { const a = i / n * 6.2832; return flat ? [x + Math.sin(a) * r, y, z + Math.cos(a) * r] : [x + Math.cos(a) * r, y + Math.sin(a) * r, z]; }; for (let i = 0; i < n; i++) this.tri([x, y, z], p(i), p(i + 1), c); return this; };
 Geo.prototype.roofZ = function (x, y, z, sx, rise, sz, c, wall) { const a = sx / 2, b = sz / 2; this.quad([x + a, y, z + b], [x + a, y, z - b], [x, y + rise, z - b], [x, y + rise, z + b], c, 12, sz, a); this.quad([x - a, y, z - b], [x - a, y, z + b], [x, y + rise, z + b], [x, y + rise, z - b], c, 12, sz, a); this.tri([x - a, y, z + b], [x + a, y, z + b], [x, y + rise, z + b], wall); this.tri([x + a, y, z - b], [x - a, y, z - b], [x, y + rise, z - b], wall); };
+/** Bangkas that never move, so boats can steer around them. */
+export const MOORED = [];
 export function bangka(g, x, y, z, a, c = '#f4f1e6', s = 1) {
-  const o = [g.ox, g.oy, g.oz, g.ang]; Geo.prototype.at.call(g, o[0] + x, o[1] + y, o[2] + z, a); const n = 8, H = i => { const t = i / n * 2 - 1, w = .62 * (1 - t * t * .96) * s; return [t * 5.5 * s, w, .35 + t * t * t * t * .75]; };
+  const o = [g.ox, g.oy, g.oz, g.ang]; if (g.base) MOORED.push({ x: g.base.x + g.ox + x, z: g.base.z + g.oz + z, a }); Geo.prototype.at.call(g, o[0] + x, o[1] + y, o[2] + z, a); const n = 8, H = i => { const t = i / n * 2 - 1, w = .62 * (1 - t * t * .96) * s; return [t * 5.5 * s, w, .35 + t * t * t * t * .75]; };
   for (let i = 0; i < n; i++) { const [x0, w0, y0] = H(i), [x1, w1, y1] = H(i + 1); g.quad([x0, y0, w0], [x0, -.25, w0 * .25], [x1, -.25, w1 * .25], [x1, y1, w1], c); g.quad([x1, y1, -w1], [x1, -.25, -w1 * .25], [x0, -.25, -w0 * .25], [x0, y0, -w0], c); g.quad([x0, y0 - .16, w0 * .92], [x1, y1 - .16, w1 * .92], [x1, y1 - .16, -w1 * .92], [x0, y0 - .16, -w0 * .92], '#a98c5c'); g.quad([x0, y0 - .02, w0 * 1.02], [x0, y0 - .14, w0 * 1.02], [x1, y1 - .14, w1 * 1.02], [x1, y1 - .02, w1 * 1.02], '#2d6fa3'); g.quad([x1, y1 - .02, -w1 * 1.02], [x1, y1 - .14, -w1 * 1.02], [x0, y0 - .14, -w0 * 1.02], [x0, y0 - .02, -w0 * 1.02], '#2d6fa3'); }
   for (const e of [-1, 1]) { g.bar([-3.8 * s, .02, e * 2.7 * s], [3.8 * s, .02, e * 2.7 * s], .075, BM, 5); for (const q of [-2.3, 0, 2.3]) g.bar([q * s, .5, 0], [q * s, .06, e * 2.7 * s], .045, BM, 4); } for (const q of [-1.8, 1.8]) for (const e of [-.5, .5]) g.bar([q * s, .4, e * s], [q * s, 1.75, e * s], .03, '#ddd', 4); g.quad([-2.2 * s, 1.72, .8 * s], [2.2 * s, 1.72, .8 * s], [2.2 * s, 1.95, 0], [-2.2 * s, 1.95, 0], '#3f86b5'); g.quad([2.2 * s, 1.72, -.8 * s], [-2.2 * s, 1.72, -.8 * s], [-2.2 * s, 1.95, 0], [2.2 * s, 1.95, 0], '#3f86b5'); Geo.prototype.at.call(g, ...o);
 }
@@ -133,7 +135,7 @@ export function setupPlaces(scene) {
     PLACES.push(p);
   }
   // things that sit on the finished ground
-  for (const p of PLACES) { if (p.world) { const G = new Geo(); G.at(0, 0, 0); p.world(shift(G, p)); if (G.v) scene.add(mesh(G, p.x, 0, p.z, true)); }
+  for (const p of PLACES) { if (p.world) { const G = new Geo(); G.at(0, 0, 0); G.base = p; p.world(shift(G, p)); if (G.v) scene.add(mesh(G, p.x, 0, p.z, true)); }
     const f = p.go, side = f.look - .75, sx = f.x + Math.sin(side) * 6.6, sz = f.z + Math.cos(side) * 6.6; if (p.kind !== 'cruise' && p.kind !== 'hanging') { const y = Math.max(ground(sx, sz), p.arr?.top ? p.y + p.arr.y : -9), q = sign(p.name); q.position.set(sx, y + 1.9, sz); q.rotation.y = Math.atan2(f.x - sx, f.z - sz); q.castShadow = true; scene.add(q); const g = new Geo(); g.at(0, 0, 0, -q.rotation.y); for (const e of [-1.9, 1.9]) g.box(e, -.5, -.08, .16, 3, .1, WD); g.box(0, 1.42, -.06, 4.7, .96, .06, '#3a2114'); scene.add(mesh(g, sx, y, sz)); } }
 }
 const shift = (G, p) => { const at = G.at.bind(G); G.at = (x, y, z, a) => at(x - p.x, y, z - p.z, a); return G; };

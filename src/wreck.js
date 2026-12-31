@@ -6,7 +6,7 @@ import { solidTint } from './tiles.js';
 import { husk } from './drive.js';
 
 const rnd = (a = 1) => (Math.random() - .5) * 2 * a, V = (x, y, z) => new THREE.Vector3(x, y, z);
-const HP = { bike: 5, motor: 6, tricycle: 7, sport: 10, car: 10, police: 13, van: 12, jeepney: 14, heli: 14, bus: 20 }, LEN = { bus: [-3.6, 0, 3.6], jeepney: [-1.3, 1.3], van: [-1, 1], car: [-.9, .9], sport: [-.9, .9], police: [-.9, .9] }, TALL = { bus: 3, van: 2, jeepney: 2.2, heli: 2.6, motor: 1.4, bike: 1.2 }, NAME = { bike: 'bicycle', motor: 'motorcycle', sport: 'sports car', police: 'police car', heli: 'helicopter' };
+const HP = { bike: 5, motor: 6, tricycle: 7, sport: 10, car: 10, police: 13, van: 12, jeepney: 14, heli: 14, boat: 12, bus: 20 }, LEN = { boat: [-3, 0, 3], bus: [-3.6, 0, 3.6], jeepney: [-1.3, 1.3], van: [-1, 1], car: [-.9, .9], sport: [-.9, .9], police: [-.9, .9] }, TALL = { bus: 3, boat: 1.1, van: 2, jeepney: 2.2, heli: 2.6, motor: 1.4, bike: 1.2 }, NAME = { bike: 'bicycle', motor: 'motorcycle', sport: 'sports car', police: 'police car', heli: 'helicopter', boat: 'bangka' };
 // size, height, strength
 const THING = {
   drum: { r: .3, h: .9, hp: 3, boom: 1, col: '#b3261e', make(g) { g.cyl(0, 0, 0, .29, .29, .88, '#b3261e', 14, { top: '#7d1a14' }); for (const y of [.28, .58]) g.cyl(0, y, 0, .305, .305, .03, '#d8473a', 14); g.box(0, .36, .285, .26, .2, .02, '#f2b233'); } },
@@ -23,8 +23,10 @@ export class Wrecks {
     this.K = Object.keys(THING); this.cap = rich ? 40 : 18; this.tm = {}; for (const k of this.K) { const g = new Geo(); THING[k].make(g); const m = this.tm[k] = new THREE.InstancedMesh(g.make(), solidTint, this.cap); m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; scene.add(m); } this.things = []; this.gone = new Set(); this.t = 0;
   }
   // ---------- what can be hit
-  about(o) { const G = this.g, D = G.drive; if (o.s && o.kind) return o.kind === 'beast' || o.pass ? null : { k: o.kind, x: o.pos.x, y: o.pos.y, z: o.pos.z, a: o.yaw, c: '#c8382c' }; if (G.law.cars.includes(o)) return { k: 'police', x: o.pos.x, y: o.pos.y, z: o.pos.z, a: o.yaw, c: '#f0f0ee' }; return o.x === undefined ? null : { k: o.k, x: o.x, y: o.y, z: o.z, a: o.ya || 0, c: '#' + o.c.getHexString() }; }
-  state(o, k) { let s = this.st.get(o); if (!s || s.k !== k) this.st.set(o, s = { k, hp: HP[k] || 10, full: HP[k] || 10 }); return s; }
+  about(o) { const G = this.g, D = G.drive; if (o.s && o.kind) return o.kind === 'beast' || o.pass ? null : { k: o.kind, x: o.pos.x, y: o.pos.y, z: o.pos.z, a: o.yaw, c: o.color || '#c8382c' }; if (G.law.cars.includes(o)) return { k: 'police', x: o.pos.x, y: o.pos.y, z: o.pos.z, a: o.yaw, c: '#f0f0ee' }; return o.x === undefined ? null : { k: o.k, x: o.x, y: o.y, z: o.z, a: o.ya || 0, c: '#' + o.c.getHexString() }; }
+  state(o, k) { let s = this.st.get(o); if (!s || s.k !== k) { const hp = (HP[k] || 10) * (o.s?.tough || 1); this.st.set(o, s = { k, hp, full: hp }); } return s; }
+  /** Good as new, and no longer on fire. */
+  mend(o) { this.st.delete(o); this.fires = this.fires.filter(f => f.o !== o); }
   /** Vehicles within R of p. */
   cars(p, R) { const G = this.g, L = []; for (const o of G.tiles.cars.list) if (o.on && !o.fare && o.x !== undefined && Math.hypot(o.x - p.x, o.z - p.z) < R) L.push(o); for (const o of G.drive.fleet) if (o.on && Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < R) L.push(o); for (const o of G.law.cars) if (o.on && Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < R) L.push(o); return L; }
   /** Everything a bullet, fist or sword can break, in the shape the weapons expect. */
@@ -54,7 +56,7 @@ export class Wrecks {
   explode(o) {
     const G = this.g, q = this.about(o), s = this.state(o, q?.k); if (!q || s.dead) return; s.dead = true; const own = o === G.drive.cur, small = /motor|bike|tricycle/.test(q.k); this.count++; if (small) this.out(o, q);
     if (own) { G.drive.exit(); G.snd.engine(null); } this.busy = true; if (q.k === 'bike') { G.snd.smash(); this.debris(q.x, q.y + .5, q.z, 7, '#5a5f64', 3); } else this.boom(q.x, q.y, q.z, small ? 5.5 : q.k === 'bus' ? 10 : 7.5, s.mine); this.busy = false; this.debris(q.x, q.y + 1, q.z, small ? 8 : 14, q.c, small ? 5 : 8);
-    if (o.s) { o.hide(); this.st.delete(o); } else if (G.law.cars.includes(o)) { G.law.off(o); G.law.crime(1); this.st.delete(o); } else { o.on = false; o.r = null; o.x = undefined; this.st.delete(o); } this.fires = this.fires.filter(f => f.o !== o); if (q.k === 'bike' || G.isSea(q.x, q.z)) return;
+    if (o.s) { o.hide(); this.st.delete(o); } else if (G.law.cars.includes(o)) { G.law.off(o); G.law.crime(1); this.st.delete(o); } else { o.on = false; o.r = null; o.x = undefined; this.st.delete(o); } this.fires = this.fires.filter(f => f.o !== o); if (/bike|boat/.test(q.k) || G.isSea(q.x, q.z)) return;
     const m = new THREE.Mesh(husk(q.k), this.char), h = { m, k: q.k, x: q.x, y: q.y, z: q.z, a: q.a, vy: small ? 4 : 5.6, w: rnd(1.6), rl: 0, t: 0, g: Math.max(G.hero.floor(q.x, q.z, q.y + .5), ground(q.x, q.z)) }; m.castShadow = true; m.rotation.order = 'YXZ'; m.position.set(q.x, q.y, q.z); m.rotation.y = q.a; this.scene.add(m); this.hulks.push(h); if (this.hulks.length > this.max) this.clean(this.hulks[0]);
   }
   clean(h) { this.scene.remove(h.m); if (h.box) dropBoxes([h.box]); this.hulks = this.hulks.filter(q => q !== h); }

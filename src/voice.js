@@ -1,4 +1,4 @@
-// Voices. Lines are read by the voices already on the player's device; shouts and cries are made on the spot from a buzz and three vowel tones.
+// Voices. Lines are read by the browser's own voices, a Filipino one whenever there is one; shouts and cries are made on the spot from a buzz and three vowel tones.
 const CRY = { // seconds, pitch at start/top/end, vowel from > to, breath, loudness
   hurt: [.26, 1.15, 1.35, .8, 'u', 'a', .25, .5], pain: [.5, 1.3, 1.65, .75, 'a', 'o', .3, .6], die: [.95, 1.45, 1.6, .5, 'a', 'u', .4, .6], scream: [.85, 1.9, 2.5, 1.9, 'a', 'e', .25, .42], effort: [.17, 1.1, 1.3, 1, 'a', 'a', .5, .34], hey: [.3, 1.1, 1.6, 1.2, 'e', 'i', .2, .5] };
 const VOW = { a: [800, 1250, 2600], o: [500, 880, 2450], u: [340, 760, 2300], e: [560, 1850, 2550], i: [330, 2250, 3000] };
@@ -7,9 +7,9 @@ export class Voice {
   constructor(g) { this.g = g; this.n = 0; this.t0 = 0; this.w0 = -9; this.S = window.speechSynthesis; if (this.S) { const f = () => { this.L = this.S.getVoices(); }; f(); this.S.addEventListener?.('voiceschanged', f); } }
   get on() { return this.g.set.voice === '1' && this.g.set.snd === '1'; }
   get me() { return this.g.set.who === 'girl' ? 1 : 0; }
-  pick(w, id) { const L = (this.L || []).filter(v => v.localService !== false); for (const r of [/^(fil|tl|ceb)/i, /^en[-_]ph/i, /^en/i]) { const P = L.filter(v => r.test(v.lang)); if (!P.length) continue; const S = P.filter(v => (w ? FEM : MAL).test(v.name) && !(w ? /\bmale/i : /female/i).test(v.name)); return (S.length ? S : P)[id % (S.length || P.length)]; } return null; }
+  pick(w, id) { const L = this.L || []; for (const r of [/^(fil|tl|ceb)/i, /^en[-_]ph/i, /^en/i]) { const P = L.filter(v => r.test(v.lang) && (v.localService !== false || r.source !== '^en')); if (!P.length) continue; const S = P.filter(v => (w ? FEM : MAL).test(v.name) && !(w ? /\bmale/i : /female/i).test(v.name)); return (S.length ? S : P)[id % (S.length || P.length)]; } return null; }
   /** Reads a line aloud. */
-  speak(text, w = 0, id = 0, loud = 0) { if (!this.S || !this.on) return; this.S.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/₱/g, '').replace(/ahas/gi, 'ah hass')), v = this.pick(w, id); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en'; const known = v && (w ? FEM : MAL).test(v.name); u.pitch = Math.max(.4, Math.min(1.8, (known ? 1 : w ? 1.35 : .7) + (id * 37 % 11 - 5) * .035 + loud * .15)); u.rate = 1.04 + (id % 3) * .04 + loud * .12; u.volume = 1; this.S.speak(u); }
+  speak(text, w = 0, id = 0, loud = 0) { if (!this.S || !this.on) return; this.S.cancel(); const v = this.pick(w, id), pinoy = v && !/^en/i.test(v.lang); let t = text.replace(/₱/g, ''); if (!pinoy) t = t.replace(/ahas/gi, 'ah hass'); const u = new SpeechSynthesisUtterance(t); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en'; const known = v && (w ? FEM : MAL).test(v.name); u.pitch = Math.max(.4, Math.min(1.8, (known ? 1 : w ? 1.35 : .7) + (id * 37 % 11 - 5) * .035 + loud * .15)); u.rate = (pinoy ? .98 : 1.04) + (id % 3) * .04 + loud * .12; u.volume = 1; this.S.speak(u); }
   hush() { this.S?.cancel(); }
   /** A word called out by someone near enough to hear, now and then. */
   word(q, list, gap = 5) { const G = this.g, p = q.p, h = G.hero.pos; if (!this.S || !this.on || G.talking || this.S.speaking || G.time - this.w0 < gap || Math.hypot(p.x - h.x, p.z - h.z) > 16) return; this.w0 = G.time; this.speak(list[Math.random() * list.length | 0], q.w0 ?? q.i % 2, q.i, 1); }

@@ -2,6 +2,8 @@
 const cog = (() => { let d = ''; for (let i = 0; i < 8; i++) { const p = (a, r) => `${(12 + Math.sin(a) * r).toFixed(2)} ${(12 - Math.cos(a) * r).toFixed(2)}`, a = i * Math.PI / 4; d += `${i ? 'L' : 'M'}${p(a - .27, 7.2)}L${p(a - .19, 9.9)}L${p(a + .19, 9.9)}L${p(a + .27, 7.2)}`; } return `<path d="${d}Z"/><circle cx="12" cy="12" r="3.1"/>`; })();
 const I = {
   app: '<path d="M12 3.500v11M7.500 10.500 12 15l4.500-4.500M4 16.500V20h16v-3.500"/>',
+  homes: '<path d="M3 11 7.500 4h9L21 11zM5.500 11v6h13v-6M7 17v3.500M17 17v3.500M10.500 17v-3.500h3V17"/>',
+  garage: '<path d="M14.8 6.200a4.300 4.300 0 0 0-5.700 5.300L3.500 17.100a2 2 0 0 0 0 2.900l.5.5a2 2 0 0 0 2.900 0l5.600-5.600a4.300 4.300 0 0 0 5.300-5.700l-2.900 2.900-2.600-.4-.4-2.600z"/>',
   shirt: '<path d="M8.500 4 3 7l2 4.500 2.500-1V20h9v-9.500l2.500 1L21 7l-5.500-3a3.500 3.500 0 0 1-7 0z"/>',
   set: cog, map: '<path d="M9 4 3.5 6.500v13L9 17l6 3 5.5-2.500v-13L15 7zM9 4v13M15 7v13"/>', album: '<rect x="3.5" y="4" width="17" height="16" rx="2.5"/><circle cx="8.7" cy="9.2" r="1.7"/><path d="m4 17.5 5-4.5 3.5 3 3-3.5 5 5"/>', how: '<circle cx="12" cy="12" r="9"/><path d="M9.3 9.400a2.8 2.8 0 1 1 4 2.700c-.9.5-1.3 1-1.3 2M12 17.200v.1"/>', soon: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.3 2.300M15.7 15.7 18 18M6 18l2.3-2.300M15.7 8.3 18 6"/>', cred: '<path d="M12 20s-8-4.6-8-10.300A4.4 4.4 0 0 1 12 7.300a4.4 4.4 0 0 1 8 2.400C20 15.4 12 20 12 20z"/>',
   play: '<path d="M7 4.500v15l12.5-7.500z" fill="currentColor"/>', jobs: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 1.800v4M12 18.200v4M1.8 12h4M18.2 12h4"/>', walk: '<circle cx="13" cy="4.2" r="2"/><path d="m8 11.5 3-3.3 3 .6 1.7 3 3.3 1M12.5 9l-1.2 5 3.2 3 1 4.500M10.8 15.5 9.5 18 6 21"/>', fly: '<path d="M12 5.500c1 0 1.6.8 1.6 1.800v3l7.9 4.200v2l-7.9-2v3.400l2.4 1.700v1.500L12 20l-4 1.100v-1.500l2.4-1.700v-3.400l-7.9 2v-2l7.9-4.200v-3c0-1 .6-1.8 1.6-1.800z"/>',
@@ -11,5 +13,5 @@ const I = {
 };
 export const icon = k => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${I[k] || ''}</svg>`;
 /** Touch button faces: the word decides the picture. */
-const FACE = { Punch: 'hit', Shoot: 'gun', Slash: 'cut', Stand: 'stand', Snipe: 'gun', Scope: 'scope', Swap: 'swap', Jump: 'up', Climb: 'up', Brake: 'stop', Stop: 'stop', Down: 'down', Horn: 'horn', Moo: 'horn', Fast: 'fast', Ride: 'ride', 'Get off': 'off', Talk: 'talk', Start: 'jobs', Open: 'jobs', Eat: 'eat' };
+const FACE = { House: 'homes', Cook: 'homes', Sing: 'homes', Sleep: 'homes', Punch: 'hit', Shoot: 'gun', Slash: 'cut', Stand: 'stand', Snipe: 'gun', Scope: 'scope', Swap: 'swap', Jump: 'up', Climb: 'up', Brake: 'stop', Stop: 'stop', Down: 'down', Horn: 'horn', Moo: 'horn', Fast: 'fast', Ride: 'ride', 'Get off': 'off', Talk: 'talk', Start: 'jobs', Open: 'jobs', Eat: 'eat' };
 export const face = w => `${icon(FACE[w])}<span>${w}</span>`;

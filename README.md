@@ -58,6 +58,10 @@ Kagwang: https://animaldiversity.org/accounts/Cynocephalus_volans
 
 ## Rides, people and fighting
 
+- `src/house.js`: lots, houses you can walk into, furniture and what you can do at home.
+- `src/menu.css`: the lobby and the fast-travel screen. The loading screen is in `index.html`. Their pictures are in `public/data/art`: run `node tools/art.mjs` (scenes) and `node tools/shots.mjs 0 60` (places), then `tools/art.py`. Check with `node tools/menu.mjs`.
+- `src/garage.js`: paint, upgrades, prices and the showroom.
+- `src/boat.js`: the bangka. One waits in shallow water near the player (E to sail, also while swimming).
 - `src/drive.js`: jeepney, motorcycle and bicycle. Two or three are always parked by a road nearby (E to ride).
 - `src/action.js`: fists, kicks, pistol and samurai sword; `src/moves.js`: the punches; `src/folk.js`: townspeople and rivals; `src/fx.js`: dust, sparks and mild blood (Settings can turn blood off). People knocked out by fists get up; those hit by a weapon stay down.
 - `src/stalls.js`: food stalls. `src/models.js`: loads people and animals.
@@ -65,4 +69,4 @@ Kagwang: https://animaldiversity.org/accounts/Cynocephalus_volans
 - `src/cars.js`, `src/shops.js`: traffic bodies, shopfronts and malls. `tools/shops.py` rebuilds the shop list from the map data.
 - `src/weather.js`: sunny, rainy, stormy or random. `api/visits.js`: visitor counter, needs a Redis store connected in Vercel.
 - `src/post.js`: contact shadows, glow and film colour. Used on Medium and High graphics; Low skips it. Strong phones start on Medium, others on Low; the player's own choice always wins (`QUALITY` in `src/world.js`).
-- Checks (run the dev server first): `node tools/drive.mjs` for driving, `node tools/mobile.mjs out` and `node tools/mobile.mjs out http://localhost:5173/ hud` for screen sizes.
+- Checks (run the dev server first): `node tools/drive.mjs` for driving, `node tools/boat.mjs - 1` (then 2 and 3) for the bangka, `node tools/mobile.mjs out` and `node tools/mobile.mjs out http://localhost:5173/ hud` for screen sizes.

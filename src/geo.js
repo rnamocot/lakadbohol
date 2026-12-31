@@ -88,6 +88,8 @@ const F = s => s.replace('#include <common>', '#include <common>\nvarying vec4 v
   .replace('#include <opaque_fragment>', 'outgoingLight+=glow*(k>8.5&&k<9.5?1.:uNight*.75);\n#include <opaque_fragment>');
 export const solid = dress(Mat(), V, F);
 export const solid2 = dress(Mat({ side: THREE.DoubleSide }), V, F); solid2.customProgramCacheKey = () => 'solid2';
+/** Indoors: the same paint, with a warm lamp light that grows at night. */
+export const uHome = { value: .2 }, solidIn = dress(Mat(), V, s => F(s).replace('uniform float uNight;', 'uniform float uNight; uniform float uHome;').replace('outgoingLight+=glow*(', 'outgoingLight+=c*vec3(1.,.87,.70)*uHome;\noutgoingLight+=glow*('), { uHome }); solidIn.customProgramCacheKey = () => 'solidIn';
 export function mesh(geo, x = 0, y = 0, z = 0, two) { const m = new THREE.Mesh(geo.make ? geo.make() : geo, two ? solid2 : solid); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; m.updateMatrix(); m.matrixAutoUpdate = false; return m; }
 
 // ---------- colliders, in a grid of 64 m cells
