@@ -35,6 +35,15 @@ export const JOBS = [
     { t: 'escape', stars: 4, task: 'Escape the police' },
     { ...LINA, at: 'cathedral', lines: ['You made it. The video came from a phone the Night Tide keeps locked away close to here.', 'The lock takes four numbers. The fool who set it wrote riddles so he would not forget.', 'Find his notes and think. Three wrong tries and the alarm goes off.'] },
     { t: 'code', task: 'Solve the riddles and open the lock' }, { t: 'fight', here: 1, n: 6, guns: 3, skin: 'gang', task: 'The owners are back!' }] },
+  { id: 'sabog', title: 'Boom town', at: 'anda', pay: 550, kind: 'Demolition', blurb: 'Four stacks of smuggled goods, one bag of grenades. Blow them up and get out before the police arrive.', steps: [
+    { ...LINA, lines: ['The Night Tide keeps its smuggled goods close to this beach. By tonight it will all be gone.', 'So let us make it gone now. Take these grenades. Hold to aim, let go to throw, then run.', 'Walls protect you from a blast. The red drums do not. And my colleagues do not know about this, so leave quickly.'] },
+    { t: 'blast', n: 4, men: 6, guns: 3, task: 'Blow up the smuggled goods' }, { t: 'escape', stars: 3, task: 'Get away from the police' }] },
+  { id: 'kubkob', title: 'Hold the tower', at: 'punta', pay: 600, kind: 'Defense', blurb: 'The gang wants the old watchtower as a lookout. Four waves are coming, and they brought grenades.', steps: [
+    { t: 'talk', who: 'Kagawad Nena', f: 1, o: 3, lines: ['They want our watchtower, {me}. From up there you can see every boat and every patrol.', 'They are coming tonight, and not all at once. Use the walls, and watch your back.', 'If something lands at your feet, do not look at it. Run!'] },
+    { t: 'waves', n: 4, men: 4, guns: 2, task: 'Hold the watchtower' }] },
+  { id: 'ibon', title: 'Iron bird', at: 'sagbayan', pay: 650, kind: 'Boss', blurb: 'The gang has a black helicopter and a machine gun. You have a rifle and very little cover.', steps: [
+    { t: 'talk', who: 'Captain Ramon', f: 0, skin: 'cop', lines: ['That black helicopter follows our patrols and warns the gang. We cannot catch it.', 'It comes when it smells trouble. When you see a red flash under its nose, move. It is about to shoot.', 'The carbine is good, the sniper rifle is better. Aim for the body and keep hitting it.'] },
+    { t: 'bird', hp: 46, task: 'Shoot down the helicopter' }, { t: 'chase', fast: 1, task: 'The pilot got away in a car! Stop it' }] },
   { id: 'dado', title: 'The Night Tide', at: 'danao', pay: 1000, kind: 'Finale', blurb: 'Boss Dado is hiding in Danao with his best fighters. Eyes first, then fists, then wheels.', steps: [
     { ...LINA, lines: ['We found Boss Dado. He is in a camp near here with the last of his crew.', 'Take out his lookouts from far away first, or he will hear us coming.', 'He will not come quietly, and he will try to drive away. After tonight, no more rigged games and no more robbed buses. Good luck, {me}.'] },
     { t: 'snipe', n: 4, left: 28, task: 'Take out Dado\'s lookouts' },

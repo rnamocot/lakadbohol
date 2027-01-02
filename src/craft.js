@@ -51,7 +51,7 @@ export function sport(R = '#d8371f') {
 }
 /** An open two-seat helicopter, so you can see who is flying. */
 export function heli(R = '#1f7a86', police) {
-  const g = new Geo(), Y = police ? '#f3f4f2' : '#f0b22d'; g.gloss = 1; const D = ['#17191c', 22];
+  const g = new Geo(), Y = typeof police === 'string' ? police : police ? '#f3f4f2' : '#f0b22d'; g.gloss = 1; const D = ['#17191c', 22];
   loft(g, [slice(1.62, .26, .52, .74, .1), slice(1.5, .5, .42, .86, .18), slice(1.2, .68, .36, .92, .18), slice(.8, .74, .34, .84, .12), slice(.3, .76, .34, .62, .1), slice(-.6, .76, .34, .62, .1), slice(-.9, .74, .36, .8, .12)], () => R);
   loft(g, [slice(-.62, .72, .5, 1.92, .16), slice(-.8, .74, .46, 2.0, .2), slice(-1.3, .66, .5, 2.02, .24), slice(-1.9, .44, .74, 1.9, .22), slice(-2.4, .22, 1.12, 1.68, .15)], () => R); loft(g, [slice(1.02, .5, 1.86, 1.92, .03), slice(.8, .66, 1.86, 1.98, .05), slice(0, .72, 1.88, 2.04, .06), slice(-.75, .72, 1.88, 2.04, .06)], () => R);
   loft(g, [slice(-2.3, .19, 1.2, 1.64, .12), slice(-3.6, .13, 1.34, 1.64, .08), slice(-5.1, .085, 1.46, 1.64, .06), slice(-5.3, .05, 1.5, 1.62, .04)], (j) => j === 1 ? Y : R); loft(g, [flat(1.5, .03, -4.85, -5.3, .02), flat(2.0, .03, -5.05, -5.42, .02), flat(2.42, .02, -5.25, -5.52, .012)], () => Y); g.box(0, 1.5, -4.5, 1.3, .04, .3, R); for (const s of [-1, 1]) g.box(s * .65, 1.42, -4.52, .03, .26, .34, Y);

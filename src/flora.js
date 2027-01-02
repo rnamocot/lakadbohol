@@ -68,6 +68,11 @@ export class Flora {
     if (waterLevel(x, z) > y - .3 && c !== 4) return null; if (this.tiles.busy(x, z)) return null; for (const k of keepOut) if (Math.hypot(x - k.x, z - k.z) < k.r) return null;
     const t = r(6); if (c === 4) ty = 3; else if (y < 7) ty = t < .8 ? 1 : 0; else if (c === 1) ty = t < .24 ? 1 : t < .36 ? 2 : 0; else ty = t < .5 ? 1 : 0; const u = r(9); if (c === 4 && u < .34) ty = 6; else if (c !== 4 && y > 1.6 && u < (c === 1 ? .05 : .2)) ty = 4; else if (c !== 4 && y > 3 && u > .93) ty = 5; return [ty, (ty === 3 ? .8 : .7) + r(4) * .65, x, z, r(5) * 6.28, y];
   }
+  /** The trunks around a point: [x, z, radius, top]. Remembered for a few seconds. */
+  *trunks(x, z) { const now = performance.now(); if (!this.tk || now > this.tkT || this.tk.size > 6000) { this.tk = new Map(); this.tkT = now + 4000; } for (let i = Math.floor(x / G) - 1; i <= Math.floor(x / G) + 1; i++) for (let j = Math.floor(z / G) - 1; j <= Math.floor(z / G) + 1; j++) { const k = i * 65536 + j; let q = this.tk.get(k); if (q === undefined) { const s = this.spot(i, j), r = s && [.27, .19, .34, 0, 0, .55, 0][s[0]]; this.tk.set(k, q = r ? [s[2], s[3], r * s[1], ground(s[2], s[3]) + 5 * s[1]] : null); } if (q) yield q; } }
+  trunk(x, y, z, r) { for (const q of this.trunks(x, z)) if (y < q[3] && Math.abs(x - q[0]) < q[2] + r && Math.abs(z - q[1]) < q[2] + r) return true; return false; }
+  /** Pushes something round out of the trunks. */
+  push(p, r) { let hit = false; for (const q of this.trunks(p.x, p.z)) { const dx = p.x - q[0], dz = p.z - q[1], l = Math.hypot(dx, dz), m = q[2] + r; if (l >= m || l < 1e-4 || p.y > q[3]) continue; p.x = q[0] + dx / l * m; p.z = q[1] + dz / l * m; hit = true; } return hit; }
   *grow(c) {
     const n = Math.floor(c.s / G) + 1, a = Math.floor(c.x / G), b = Math.floor(c.z / G), out = [[], [], [], [], [], [], []], far = c.s === FAR; let k = 0;
     for (let j = b; j <= b + n; j++) for (let i = a; i <= a + n; i++) { if (far && (i + j & 1)) continue; const x = i * G, z = j * G; if (x < c.x || z < c.z || x >= c.x + c.s || z >= c.z + c.s) continue; const q = this.spot(i, j); if (q) out[q[0]].push(q); if (++k % 250 === 0) yield; }

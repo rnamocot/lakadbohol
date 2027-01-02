@@ -162,3 +162,7 @@ input[type=range]{accent-color:var(--gold);width:180px;height:40px;margin:0}
 /* house */
 .gu.gh>button{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;background:#0004;border-radius:11px;padding:11px 14px;min-height:60px}.gh strong{font-size:18px;font-stretch:75%;color:var(--gold)}.gh [aria-pressed=true]{background:#0008;box-shadow:inset 0 0 0 3px var(--gold)}.gn{margin:12px 2px 2px;font-size:15px;line-height:1.35;opacity:.9}.gu.gf>div{grid-template-columns:1fr 104px}
 .jobs .two{display:flex;flex-wrap:wrap;gap:8px}
+/* weapon row */
+#arms{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);display:flex;gap:5px;padding:6px;border-radius:14px;background:#24130dd9;opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}#arms.show{opacity:1;visibility:visible}#arms button{position:relative;width:50px;height:46px;display:grid;place-items:center;border-radius:9px;color:var(--cream);pointer-events:none}.touch #arms.show button{pointer-events:auto}#arms .on{background:var(--gold);color:var(--ink)}#arms .ic{width:27px;height:27px}#arms i{position:absolute;right:5px;bottom:2px;font-size:11px;font-weight:700;font-style:normal;opacity:.75}.touch #arms i{display:none}#aim{transition:scale .08s}.talking #arms{visibility:hidden}
+@media (max-width:460px){#arms{gap:2px;padding:4px;bottom:auto;top:36%}#arms button{width:39px;height:42px}#arms .ic{width:23px;height:23px}}
+@media (max-height:460px){#arms{bottom:auto;top:max(31%,108px)}#arms button{width:42px;height:38px}}

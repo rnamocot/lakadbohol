@@ -1,7 +1,7 @@
 // Roads and houses, streamed in 4 km tiles from real map data, and the traffic on them.
 import * as THREE from 'three';
 import { W, U, RICH, BUMP, gz, ground, waterLevel, height, dress, rng } from './world.js';
-import { Geo, solid, addBox, dropBoxes, floorAt } from './geo.js';
+import { Geo, solid, addBox, dropBoxes, floorAt, pushOut } from './geo.js';
 import { civicIn, hall, barangay, school, chapel, station } from './civic.js';
 import { Signs, side, shopIn, shopfront, mall } from './shops.js';
 
@@ -138,19 +138,24 @@ class Cars {
     if (c.x === undefined) return false; for (const o of this.block || []) { const dx = o.x - c.x, dz = o.z - c.z, f = dx * c.fx + dz * c.fz; if (f > 0 && f < 6 + (c.k === 'bus' ? 5 : 2) + (o.r || 0) && Math.abs(dx * c.fz - dz * c.fx) < 1.7 + (o.w || 0) && Math.abs(o.y - c.y) < 3) return true; }
     for (const o of this.list) if (o !== c && o.on && o.stop && o.fx * c.fx + o.fz * c.fz > .5) { const dx = o.x - c.x, dz = o.z - c.z, f = dx * c.fx + dz * c.fz; if (f > .3 && f < 8 + (c.k === 'bus' || o.k === 'bus' ? 4 : 0) && Math.abs(dx * c.fz - dz * c.fx) < 1.5) return true; } return false;
   }
+  /** Rammed off its line: it slides, spins and stops, and after a while the driver finds the lane again. */
+  loose(c, p, dt) {
+    const L = c.lo, q = { x: c.x + L.vx * dt, y: c.y, z: c.z + L.vz * dt }, v = Math.hypot(L.vx, L.vz), hl = c.k === 'bus' ? 2.4 : 1; if (pushOut(q, hl, 1.6)) { L.vx *= -.2; L.vz *= -.2; L.w *= .5; } c.x = q.x; c.z = q.z; c.ya += L.w * dt; L.w *= Math.exp(-2.1 * dt); const k = Math.max(0, v - 7.5 * dt) / (v || 1); L.vx *= k; L.vz *= k; L.t += dt; const g = Math.max(ground(c.x, c.z), floorAt(c.x, c.z, c.y), this.tiles.road(c.x, c.z, c.y + .6)); c.y += (g - c.y) * Math.min(1, dt * 12); L.r += (Math.max(-.16, Math.min(.16, L.w * .07)) - L.r) * Math.min(1, dt * 6); c.fx = Math.sin(c.ya); c.fz = Math.cos(c.ya); c.on = true; c.stop = true; c.go = 0;
+    const o = this.o; o.position.set(c.x, c.y + .02, c.z); o.rotation.set(0, c.ya, L.r); o.updateMatrix(); const m = this.m[c.k]; m.setMatrixAt(m.count, o.matrix); m.setColorAt(m.count++, c.c); if (L.t > 6 && v < .2) { c.lo = null; c.off = { x: c.x, z: c.z, k: 1 }; } if (Math.hypot(c.x - p.x, c.z - p.z) > 800) { c.lo = null; c.r = null; }
+  }
   update(p, dt, time) {
     if (time > this.next) { this.next = time + 1.5; this.near = []; for (const t of this.tiles.map.values()) if (t.ready && Math.abs(t.x + 2048 - p.x) < 2800 && Math.abs(t.z + 2048 - p.z) < 2800) for (const r of t.roads) { const m = r.p[r.p.length >> 1]; if (Math.hypot(m[0] - p.x, m[2] - p.z) < 700) this.near.push(r); } }
     for (const k in this.m) this.m[k].count = 0; const hi = p.y - ground(p.x, p.z) > 500;
     for (const c of this.list) {
-      c.on = false; if (!c.r) { this.spawn(c, p, !c.once); if (c.r) c.once = true; else continue; }
+      c.on = false; if (!c.r) c.lo = c.off = null; if (c.lo && c.x !== undefined) { this.loose(c, p, dt); continue; } if (!c.r) { this.spawn(c, p, !c.once); if (c.r) c.once = true; else continue; }
       const P = c.r.p, a = P[c.i], b = P[c.i + c.dir]; if (!b) { if (!this.join(c)) { c.dir *= -1; if (!P[c.i + c.dir]) c.r = null; } continue; }
-      const l = Math.hypot(b[0] - a[0], b[2] - a[2]) || .1; c.stop = !c.fare && this.held(c) || c.hold > 0; c.hold = Math.max(0, (c.hold || 0) - dt); c.go = Math.max(0, Math.min(1, (c.go ?? 1) + (c.stop ? -2.5 : 1) * dt)); c.wait = c.stop ? (c.wait || 0) + dt : 0; if (c.wait > 9) { c.wait = 0; c.i += c.dir; c.dir *= -1; c.t = 1 - c.t; c.x = undefined; continue; } c.t += this.sp[c.k] * c.go * (c.r.c === 3 ? .55 : 1) * dt / l; const f = Math.min(1, c.t), dx = (b[0] - a[0]) / l, dz = (b[2] - a[2]) / l, x = a[0] + (b[0] - a[0]) * f - dz * c.r.w * .48, z = a[2] + (b[2] - a[2]) * f + dx * c.r.w * .48, y = a[1] + (b[1] - a[1]) * f;
-      if (c.t >= 1) { c.i += c.dir; c.t = 0; } if (Math.hypot(x - p.x, z - p.z) > 800) { c.r = null; continue; } if (hi) continue; c.on = true; c.x = x; c.y = y; c.z = z; c.fx = dx; c.fz = dz;
+      const l = Math.hypot(b[0] - a[0], b[2] - a[2]) || .1; c.stop = !c.fare && this.held(c) || c.hold > 0; c.hold = Math.max(0, (c.hold || 0) - dt); c.go = Math.max(0, Math.min(1, (c.go ?? 1) + (c.stop ? -2.5 : 1) * dt)); c.wait = c.stop ? (c.wait || 0) + dt : 0; if (c.wait > 9) { c.wait = 0; c.i += c.dir; c.dir *= -1; c.t = 1 - c.t; c.x = undefined; continue; } c.t += this.sp[c.k] * c.go * (c.r.c === 3 ? .55 : 1) * dt / l; const f = Math.min(1, c.t), dx = (b[0] - a[0]) / l, dz = (b[2] - a[2]) / l, O = c.off, X = a[0] + (b[0] - a[0]) * f - dz * c.r.w * .48, Z = a[2] + (b[2] - a[2]) * f + dx * c.r.w * .48, x = O ? X + (O.x - X) * O.k : X, z = O ? Z + (O.z - Z) * O.k : Z, y = a[1] + (b[1] - a[1]) * f;
+      if (O && (O.k -= dt / 2.4) <= 0) c.off = null; if (c.t >= 1) { c.i += c.dir; c.t = 0; } if (Math.hypot(x - p.x, z - p.z) > 800) { c.r = null; continue; } if (hi) continue; c.on = true; c.x = x; c.y = y; c.z = z; c.fx = dx; c.fz = dz;
       const o = this.o, ya = Math.atan2(dx, dz); c.ya = c.ya === undefined ? ya : c.ya + Math.atan2(Math.sin(ya - c.ya), Math.cos(ya - c.ya)) * Math.min(1, dt * 5); o.position.set(x, y + .02, z); o.rotation.set(-Math.atan2(b[1] - a[1], l), c.ya, 0); o.updateMatrix(); const m = this.m[c.k]; m.setMatrixAt(m.count, o.matrix); m.setColorAt(m.count++, c.c);
     }
     for (const k in this.m) { const m = this.m[k]; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
   }
 }
 // white paint takes the vehicle's own colour
-export const solidTint = dress(RICH ? new THREE.MeshStandardMaterial({ roughness: .8, metalness: 0, envMapIntensity: 1.5 }) : new THREE.MeshLambertMaterial(), s => s.replace('#include <common>', '#include <common>\nattribute vec4 tint; varying vec3 vT; varying float vK;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvK=tint.a*255.; vT=tint.rgb*tint.rgb;\n#ifdef USE_INSTANCING_COLOR\n if(vK>29.5&&vK<30.5) vT*=instanceColor.rgb; else if(min(tint.r,min(tint.g,tint.b))>.99) vT=instanceColor.rgb;\n#endif'),
-  s => s.replace('#include <common>', '#include <common>\nvarying vec3 vT; varying float vK;').replace('#include <color_fragment>', 'diffuseColor.rgb=vT;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vK>23.5?roughness:vK>22.5?.05:vK>21.5?.75:vK>20.5?.26:vK>19.5?.16:roughness;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vK>19.5&&vK<20.5?.9:0.;'));
+export const solidTint = dress(RICH ? new THREE.MeshStandardMaterial({ roughness: .8, metalness: 0, envMapIntensity: 1.5 }) : new THREE.MeshLambertMaterial(), s => s.replace('#include <common>', '#include <common>\nattribute vec4 tint; varying vec3 vT; varying float vK;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvK=tint.a*255.; vT=tint.rgb*tint.rgb;\n#ifdef USE_INSTANCING_COLOR\n if(vK>28.5&&vK<30.5) vT*=instanceColor.rgb; else if(min(tint.r,min(tint.g,tint.b))>.99) vT=instanceColor.rgb;\n#endif'),
+  s => s.replace('#include <common>', '#include <common>\nvarying vec3 vT; varying float vK;').replace('#include <color_fragment>', 'diffuseColor.rgb=vT;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vK>28.5&&vK<29.5?.26:vK>23.5?roughness:vK>22.5?.05:vK>21.5?.75:vK>20.5?.26:vK>19.5?.16:roughness;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vK>19.5&&vK<20.5?.9:0.;'));
